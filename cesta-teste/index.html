@@ -2600,11 +2600,20 @@ function regenerar(c){ S.regen=S.regen||{}; S.regenVisto=S.regenVisto||{}; var v
   S.regen[c.chave]=(S.regen[c.chave]||0)+1; delete c._sug; delete c._sugF; }
 function vistoRegen(c){ return (S.regenVisto&&S.regenVisto[c.chave])||{}; }
 function btnRegen(c){ return '<button class="btn sec mini rgl" data-regenl="'+esc(c.chave)+'" title="Não fez sentido? Gera outra mensagem para este cliente">🔄</button>'; }
-var DIAS_REPETE_RECONQ=15;
+var DIAS_REPETE_RECONQ=20;
+/* reconquista em até 3 toques (90, 120 e 180 dias); para quando o cliente responde, compra ou depois do 3º (Marcelo 28/11) */
+function rqToque(c){ var h=hoje(), ult=addDias(h,-(c.recencia||0)), rs=contatosDe(c).filter(function(r){ return r.campanha==='reconquista'&&!r.excluido&&r.dia>ult; }), n=rs.length;
+  if(rs.some(function(r){ return r.resp; })) return {ok:false,n:n,motivo:'Respondeu à reconquista — continue na conversa'};
+  if(n>=3) return {ok:false,n:n,motivo:'Já recebeu as 3 tentativas de reconquista'};
+  if(rs.some(function(r){ return dias(r.dia,h)<DIAS_REPETE_RECONQ; })) return {ok:false,n:n,motivo:'Recebeu a reconquista há menos de '+DIAS_REPETE_RECONQ+' dias'};
+  if(n===1&&c.recencia<120) return {ok:false,n:n,motivo:'2ª tentativa só aos 120 dias sem comprar'};
+  if(n===2&&c.recencia<180) return {ok:false,n:n,motivo:'3ª tentativa só aos 180 dias sem comprar'};
+  return {ok:true,n:n,motivo:''}; }
 /* textos padrão da versão anterior (com "{quem}", "eu separo"…): se a loja nunca mexeu neles, valem os novos */
 var TXT_V3={}; [630775684, 337914045, 2497191724, 2076604055, 2025639863, 3303621842, 261603030, 198802592, 3275864691, 4025634431, 1672394210, 3819536501, 1537662281, 2084902875].forEach(function(h){ TXT_V3[h]=1; }); [1874632995, 4184530866, 1801160906, 2496514400, 3399411722, 625599219, 885544693, 1787330641, 823675706, 2971257275, 3765517632, 885237274, 1512481872, 2095068211, 2407343483, 3214116863, 321259677].forEach(function(h){ TXT_V3[h]=1; });
 function ehPadraoAntigo(ls){ return !ls||!ls.length||ls.every(function(t){ return TXT_V3[hashN(String(t).trim())]; }); }
-function rqCfg(){ var c=S.cfg.reconquista||{}; return {oferta:c.oferta||'',validade:c.validade||'',abordagem:c.abordagem||'auto',
+var RQ_OFERTA='entrega grátis e 10% de desconto', RQ_DIAS_VAL=7; /* Marcelo 28/11: na próxima compra, 7 dias */
+function rqCfg(){ var c=S.cfg.reconquista||{}; return {oferta:c.oferta||RQ_OFERTA,validade:c.validade||'',validadeDias:c.validadeDias||RQ_DIAS_VAL,abordagem:c.abordagem||'auto',
   incentivo:(ehPadraoAntigo(c.incentivo)?RECONQ_PADRAO.incentivo:c.incentivo),feedback:(ehPadraoAntigo(c.feedback)?RECONQ_PADRAO.feedback:c.feedback)}; }
 function abordagemDe(c,cfg){ if(cfg.abordagem==='incentivo'||cfg.abordagem==='feedback') return cfg.abordagem;
   var R=S._rr&&S._rrT>Date.now()-60000?S._rr:(S._rr=resultadoReconq(),S._rrT=Date.now(),S._rr), a=R.incentivo, b=R.feedback, u=(hashN(c.chave+'|abord')%1000)/1000;
@@ -4503,28 +4512,32 @@ function sgCamp(c,id){ var cp=CAMPS[id]||{}, sg0=cp.seg&&CRM.seg[cp.seg], rg=cp.
 
 /* ---------- reconquista (mais de 90 dias): vínculo + condição especial, sem oferecer produto ---------- */
 var RECONQ_PADRAO={oferta:'',validade:'',abordagem:'auto',
-  incentivo:['{vinculo} Chegou {p} e lembrei de você.{oferta} Quer que eu separe?',
-    'Faz {tempo} que não te vejo por aqui e lembrei de você quando chegou {p}.{oferta} Posso separar pra você?',
+  /* v5.12 (Marcelo 28/11): produto de sempre primeiro + entrega grátis e 10% de desconto por 7 dias; nada de "chegou" */
+  incentivo:['{vinculo}{oferta} Separo {o_p1} pra você?',
+    'Faz {tempo} que não te vejo por aqui.{oferta} Quer que eu separe {o_p1} pra você?',
     '{vinculo}{oferta} Posso separar algo pra você?'],
-  feedback:['Faz {tempo} que você não aparece. Ficou algo que não agradou?{oferta} Se quiser, separo {p} do jeito que você levava.',
-    'Senti sua falta por aqui. Aconteceu alguma coisa?{oferta} Quando quiser, separo {p} pra você.',
+  feedback:['Faz {tempo} que você não aparece. Ficou algo que não agradou?{oferta} Quando quiser, separo {o_p1} pra você.',
+    'Senti sua falta por aqui. Aconteceu alguma coisa?{oferta} Quando quiser, separo {o_p1} pra você.',
     'Faz {tempo} que você não aparece e queria entender: ficou algo que não agradou?{oferta}']};
+/* os padrões antigos (com "chegou {p}") salvos na nuvem em 17/11 viram os novos */
+['{vinculo} Chegou {p} e lembrei de você.{oferta} Quer que eu separe?','Faz {tempo} que não te vejo por aqui e lembrei de você quando chegou {p}.{oferta} Posso separar pra você?','{vinculo}{oferta} Posso separar algo pra você?','Faz {tempo} que você não aparece. Ficou algo que não agradou?{oferta} Se quiser, separo {p} do jeito que você levava.','Senti sua falta por aqui. Aconteceu alguma coisa?{oferta} Quando quiser, separo {p} pra você.','Faz {tempo} que você não aparece e queria entender: ficou algo que não agradou?{oferta}'].forEach(function(t){ setTimeout(function(){ TXT_V3[hashN(t)]=1; },0); });
 ['{vinculo} Preparei uma condição só sua para você voltar: {oferta}{validade}. Posso separar algo pra você?','Faz {tempo} que não te vejo por aqui. Pra matar a saudade: {oferta}{validade}. Quer que eu separe?',
  'Faz {tempo} que você não aparece e queria entender: ficou algo que não agradou? Pra você voltar: {oferta}{validade}.','Posso te perguntar com sinceridade: aconteceu alguma coisa? Se quiser voltar, tem {oferta}{validade} te esperando.'].forEach(function(t){ TXT_V3[hashN(t)]=1; });
 var VINCULO={
   fiel:{p1:['Você é de casa aqui e senti sua falta.','Sempre foi muito bom te atender e senti sua falta.'],p2:['Você foi cliente de casa por muito tempo e me lembrei de você.'],p3:['Mesmo depois de tanto tempo, me lembrei de você.']},
   esporadico:{p1:['Me lembrei de você esses dias.'],p2:['Me lembrei de você e quis mandar um oi.'],p3:['Faz tempo, mas quis mandar um oi.']},
-  unica:{p1:['Queria saber o que você achou da sua compra.'],p2:['Queria saber se ficou tudo certo com a sua compra.'],p3:['Faz tempo que você passou aqui e me lembrei de você.']}};
+  unica:{p1:['Faz um tempinho que você passou aqui e me lembrei de você.'],p2:['Me lembrei de você e quis mandar um oi.'],p3:['Faz tempo que você passou aqui e me lembrei de você.']}}; /* 90+ dias: nunca "o que achou da compra" (Marcelo 28/11) */
 function sgReconq(c){ var cfg=rqCfg(), ab=abordagemDe(c,cfg), sit='reconquista_'+ab, rg=(S.regen&&S.regen[c.chave])||0, seed=c.chave+'|'+hoje()+'|rq|'+rg;
   var base=sugestoes(c), o=ofertaHoje(c,null), it=itensOferta(((o&&o.itens)||[]).filter(function(x){ return taxAuto(x.produto).categoria==='CARNE'; })).slice(0,1), p1=it[0], reP=/\{(p|p1|o_p1|seu_p1|Seu_p1|do_p1)\}/;
   var ls=cfg[ab].map(limparCorpo).filter(Boolean), apr=aprendidasRq().filter(function(x){ return aprOk(x,c,'reativar_inativo')&&(chegadaSist()||!anunciaChegada(x.t)); }), bon={};
   apr.forEach(function(x){ if(ls.indexOf(x.t)<0){ ls.push(x.t); bon[x.t]=1+6*(x.rqScore||0); } });
   ls=ls.filter(function(t){ return !RE_FRESCO.test(t)&&!lojaSemRei(t)&&(p1||!reP.test(t))&&(!chegadaTxt(t)||(p1&&chegadaOk(t,p1))); }); /* "chegou" só com carne fresca */ if(!ls.length) ls=['{vinculo}{oferta} Posso separar algo pra você?'];
   var t=escolherCorpo(c,sit,ls,seed,bon), aprX=apr.filter(function(x){ return x.t===t.t; })[0]||null, fm=p1?fem(p1.produto)||fem(p1.nome.toUpperCase()):false, antigo=/:\s*\{oferta\}/.test(t.t);
-  var val=cfg.validade?' (válido até '+dBR(cfg.validade).slice(0,5)+')':'';
-  var vars={tempo:tempoHumano(c.recencia),vinculo:vinculoDe(c,seed),oferta:antigo?cfg.oferta:(cfg.oferta?' Pra você voltar, tem '+cfg.oferta+val+'.':''),validade:antigo?val:'',
+  var vd=cfg.validade&&cfg.validade>=hoje()?cfg.validade:addDias(hoje(),cfg.validadeDias||RQ_DIAS_VAL), val=' até '+dBR(vd).slice(0,5);
+  var vars={tempo:tempoHumano(c.recencia),vinculo:vinculoDe(c,seed),oferta:antigo?cfg.oferta:(cfg.oferta?' Pra você voltar: '+cfg.oferta+val+'.':''),validade:antigo?val:'',
     p:p1?p1.nome:'',p1:p1?p1.nome:'',Seu_p1:p1?(fm?'Sua ':'Seu ')+p1.nome:'',seu_p1:p1?(fm?'sua ':'seu ')+p1.nome:'',o_p1:p1?(fm?'a ':'o ')+p1.nome:'',do_p1:p1?(fm?'da ':'do ')+p1.nome:''};
   var r=comporMsg(c,{corpo:t.t,seed:seed,vars:vars,salvar:true,cta:'neutro'});
+  if(tamMsg(r.txt)>LIMITE_MSG){ /* passou de 200: tenta os outros textos, do mais curto ao mais longo (v5.12) */ var alt=ls.filter(function(x){ return x!==t.t; }).sort(function(a1,b1){ return a1.length-b1.length; }); for(var ai=0;ai<alt.length;ai++){ var r2=comporMsg(c,{corpo:alt[ai],seed:seed,vars:vars,salvar:true,cta:'neutro'}); if(tamMsg(r2.txt)<=LIMITE_MSG){ r=r2; t={t:alt[ai],i:'c'+ai}; aprX=apr.filter(function(x){ return x.t===alt[ai]; })[0]||null; break; } } }
   return {mensagem:r.txt,situacao:sit,variante:sit+':'+(aprX?'eq'+aprX.h:t.i),vh:sit+'|'+hashN(t.t),vtxt:t.t,vb:r.vb,ofertas:[],novidades:[],atendente:r.atendente,promo:!!cfg.oferta,semTrava:true,campanha:'reconquista',campanhaDias:DIAS_REPETE_RECONQ,abordagem:ab,aprendida:aprX,
     produtos:it.map(function(x){ return x.nome; }),cesta:base.cesta,grupo:o&&o.grupo,itens:it,lnOf:it.length&&o&&o.lnOf||'',comp:null,compTela:base.comp}; }
 
@@ -4847,7 +4860,7 @@ function podeSair0(c,sg,ctx,opt){
   if(cesL&&!cesL.ok) return no('linha',LINHAS_MSG[lnS]?LINHAS_MSG[lnS].nome+': '+cesL.motivo:cesL.motivo);
   if(cpLn&&cpLn.objetivo==='promo'&&!clPromoOk(cesL,cpLn)) return no('linha','Promoção: não compra '+clPromoNome(cpLn)+' (ou comprou hoje/ontem)');
   if(ctx==='reconq'&&c.recencia<=90) return no('reconq','Reconquista é só para quem está há mais de 90 dias sem comprar');
-  if(ctx==='reconq'&&jaRecebeuCampanha(c,'reconquista',DIAS_REPETE_RECONQ)) return no('campanha','Já recebeu a reconquista nos últimos '+DIAS_REPETE_RECONQ+' dias');
+  if(ctx==='reconq'){ var rqT=rqToque(c); if(!rqT.ok) return no('campanha',rqT.motivo); }
   if(/^(kit|lista|camp):/.test(ctx)&&(kit||promo||!!sg0.midia)&&!desc&&jaRecebeuCampanha(c,ctx,1)) return no('campanha','Já recebeu esta campanha');
   if(cp&&!desc&&controleCamp(c,cpId)) return no('controle','Grupo de controle da campanha (não recebe, para medir o efeito)');
   if(!kit&&!desc&&semCarne(c)) return no('oferta','Só compra bebida/acompanhamento: o Rei do Gado oferece carne'+(campL?' (bebida/acompanhamento só em kit)':''));
@@ -4895,7 +4908,7 @@ function atualizarBarraSel(){ document.querySelectorAll('.selbar').forEach(funct
 function itensCtx(ctx){
   if(ctx==='sug') return filtrarSug().map(function(c){ return {c:c}; });
   if(ctx==='cli') return filtrarClientes().map(function(c){ return {c:c}; });
-  if(ctx==='reconq') return filtrarReconq().filter(function(c){ return !jaRecebeuCampanha(c,'reconquista',DIAS_REPETE_RECONQ); }).map(function(c){ return {c:c,prod:'x',modo:'reconq'}; });
+  if(ctx==='reconq') return filtrarReconq().filter(function(c){ return rqToque(c).ok; }).map(function(c){ return {c:c,prod:'x',modo:'reconq'}; });
   if(ctx.indexOf('kit:')===0){ var kx=kits().filter(function(x){return x.id===ctx.slice(4);})[0]; return kx?publicoKit(kx,S.kc||{}).map(function(c){ return {c:c}; }):[]; }
   if(ctx.indexOf('camp:')===0&&CAMPS[ctx.slice(5)]&&CAMPS[ctx.slice(5)].linha&&clCampPronto(ctx.slice(5))){ var idx2=ctx.slice(5); return clCampPronto(idx2).pub.map(function(k){ return S.model.clientes[k]; }).filter(function(c){ return c&&!controleCamp(c,idx2); }).map(function(c){ return {c:c}; }); } /* campanha por linha: o público já calculado em lotes */
   if(ctx.indexOf('camp:')===0){ var cpx=CAMPS[ctx.slice(5)]; return cpx?publicoCamp(cpx).filter(function(c){ return !controleCamp(c,ctx.slice(5)); }).map(function(c){ return {c:c}; }):[]; }
