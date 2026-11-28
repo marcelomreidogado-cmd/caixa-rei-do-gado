@@ -2934,7 +2934,7 @@ function foraDoHorario(d){ if(!d&&window.AMB_TESTE&&window.__semJanela) return f
 function proxAbertura(ms){ var d=new Date(ms); for(var k=0;k<8&&foraDoHorario(d);k++){ var h=d.getHours()+d.getMinutes()/60; if(d.getDay()!==0&&h<JANELA.ini) d.setHours(JANELA.ini,0,0,0); else { d.setDate(d.getDate()+1); d.setHours(JANELA.ini,0,0,0); } } return d.getTime(); }
 /* limite de envio por WhatsApp de loja (regra do Marcelo, 25/11/2026): 40/dia na 1ª semana a partir de 26/11/2026, +10 por semana, até 100;
    limite manual por loja (número > 0) vence o automático e pode passar de 100. regrasContato.teto = {inicio,base,passo,max,manual:{LOJA:n}} */
-var TETO_PADRAO={inicio:'2026-11-26',base:40,passo:10,max:100};
+var TETO_PADRAO={inicio:'2026-11-28',base:80,passo:10,max:150} /* Marcelo 28/11: 80/dia por loja, +10 por semana, até 150 */;
 function tetoCfg(){ var r=S.cfg.regrasContato||{}, t=r.teto||{}, nb=function(x,d,min){ var n=parseInt(x); return isNaN(n)||n<min?d:n; };
   return {inicio:/^\d{4}-\d{2}-\d{2}$/.test(t.inicio||'')?t.inicio:TETO_PADRAO.inicio,base:nb(t.base,TETO_PADRAO.base,1),passo:nb(t.passo,TETO_PADRAO.passo,0),max:nb(t.max,TETO_PADRAO.max,1),manual:t.manual||{}}; }
 function tetoManual(l){ var n=l?parseInt(tetoCfg().manual[l]):0; return n>0?n:0; }
@@ -3385,6 +3385,9 @@ function quandoBR(iso){ var d=new Date(iso); return d.toLocaleDateString('pt-BR'
    cortes {ultima, ciclo, liberaEm}, estágio da jornada, última cesta, recusas e preferências (nuvem: perfil/{K}).
    travaCorte() é a ÚNICA trava de produto: usada por Hoje, Sugestões, Recompra, Campanhas, lote e fila. */
 var PF={d:{},ok:false,fila:{},tmr:null,montando:null}, CICLO_PADRAO=7;
+/* ritmo da loja por corte: mediana dos intervalos de quem comprou o corte 3+ vezes naquela loja (cache por base carregada) */
+function cicloLoja(k,loja){ var m=S.model; if(!m||!k) return null; if(!m._cicloL){ var acc={}; Object.keys(m.clientes||{}).forEach(function(ch){ var cl=m.clientes[ch], ds={}; (cl.compras||[]).forEach(function(d){ var vis={}; (d.itens||[]).forEach(function(it){ var kk=corte(it.produto); if(!kk||vis[kk]) return; vis[kk]=1; (ds[kk]=ds[kk]||[]).push(d.data); }); }); Object.keys(ds).forEach(function(kk){ var a=ds[kk].sort(); if(a.length<3) return; var gs=[]; for(var i=1;i<a.length;i++) gs.push(dias(a[i-1],a[i])); var md=mediana(gs); if(!md) return; [cl.loja||'',''].forEach(function(L){ var key=L+'|'+kk; (acc[key]=acc[key]||[]).push(md); }); }); }); m._cicloL={}; Object.keys(acc).forEach(function(key){ if(acc[key].length>=3) m._cicloL[key]=Math.round(mediana(acc[key])); }); }
+  return m._cicloL[(loja||'')+'|'+k]||m._cicloL['|'+k]||null; }
 function pfVer(){ return (S._gv||0)+'|'+hoje(); }
 function pfMexeu(){ S._gv=(S._gv||0)+1; }
 function pfNuvem(c){ return PF.d[histK(c)]||{}; }
@@ -3392,7 +3395,7 @@ function mediana(a){ if(!a.length) return null; var b=a.slice().sort(function(x,
 function perfilCliente(c){ var vk=pfVer(); if(c._pf&&c._pfv===vk) return c._pf; var h=hoje(), cortes={}, comps=c.compras||[];
   comps.forEach(function(d){ var vis={}; (d.itens||[]).forEach(function(it){ var k=corte(it.produto); if(!k||vis[k]) return; vis[k]=1; var e=cortes[k]||(cortes[k]={k:k,nome:nomeNatural(it.produto),datas:{}}); e.datas[d.data]=1; }); });
   Object.keys(cortes).forEach(function(k){ var e=cortes[k], ds=Object.keys(e.datas).sort(), gaps=[]; for(var i=1;i<ds.length;i++) gaps.push(dias(ds[i-1],ds[i]));
-    e.vezes=ds.length; e.ultima=ds[ds.length-1]; e.ciclo=gaps.length?Math.round(mediana(gaps)):null; e.cicloUso=Math.min(e.vezes>=3?30:21,regras().cicloMax||30,Math.max(3,e.ciclo||CICLO_PADRAO)); e.diasSem=dias(e.ultima,h); e.liberaEm=addDias(e.ultima,e.cicloUso); delete e.datas; });
+    e.vezes=ds.length; e.ultima=ds[ds.length-1]; e.ciclo=gaps.length?Math.round(mediana(gaps)):null; e.cicloLoja=cicloLoja(k,c.loja); /* v5.12: com 2+ compras vale o ritmo do cliente; com 1 só, o ritmo da loja para aquele corte (antes 7 dias liberava o patinho de 15 junto com o frango de 8) */ e.cicloUso=Math.min(30,regras().cicloMax||30,Math.max(3,(e.vezes>=2&&e.ciclo)?e.ciclo:(e.cicloLoja||CICLO_PADRAO))); e.diasSem=dias(e.ultima,h); e.liberaEm=addDias(e.ultima,e.cicloUso); delete e.datas; });
   var nc=comps.length, nv=pfNuvem(c), rec={}, nvRec=pfAliasContra(nv.rec,cortes), nvPrep=pfAliasContra(nv.prep,cortes); Object.keys(nvRec||{}).forEach(function(k){ var r=nvRec[k]; if(r&&!r.off&&(!r.ate||r.ate>=h)) rec[k]=r; });
   var habit=Object.keys(cortes).map(function(k){ return cortes[k]; }).filter(function(e){ return e.vezes>=2; });
   var nd=(c.diasCompra&&c.diasCompra.length)||Object.keys(comps.reduce(function(a,d){ a[d.data]=1; return a; },{})).length;
