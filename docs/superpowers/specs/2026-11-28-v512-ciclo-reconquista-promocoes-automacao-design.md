@@ -1,4 +1,4 @@
-# v5.12 — ciclo por produto, reconquista, promoções, limite e automações (28/11/2026)
+# v5.12 (APROVADO pelo Marcelo, 28/11 12h38) — ciclo por produto, reconquista, promoções, limite e automações (28/11/2026)
 
 Pedido do Marcelo em 28/11 (12h30), com as respostas dele às perguntas. Mantém tudo da v5.11 (motor único `cestaDaLinha`, porta única `podeSair`, linhas e dias, sem lista suspensa, revisor, janela 9–19h seg–sáb).
 
@@ -31,6 +31,9 @@ Pedido do Marcelo em 28/11 (12h30), com as respostas dele às perguntas. Mantém
 2. **Painel de mensagens na Cesta (dash):** por dia e por loja — enviadas, respostas, compras em 7 dias, barradas pelo revisor, fora do limite, WhatsApp caído, computadores em versão antiga; por linha e por objetivo.
 3. **Alterdata:** verificar se dá para acessar e importar sozinho. Não trava o resto; volta depois.
 4. **Importar sem ir em Ajustes:** botão "Importar relatório" no topo; mostrar só a última importação de cada loja (o histórico de relatórios fica recolhido); limpar da lista os computadores que não abrem há 7+ dias.
+
+## 5b. Troca de loja (Marcelo, 28/11 12h38)
+Na barra de lojas escolhida "Correas", nenhuma tela mostra cliente da Bingen ou da Coronel: Hoje, Sugestões, Recompra, Reconquista, Clientes, Produtos, Campanhas e Conversas filtram pela loja do topo (cliente de duas lojas aparece na loja onde comprou por último ou mais, e só ali). Teste: trocar a loja e contar 0 cliente de outra loja em cada aba.
 
 ## 6. Ir além (pente nas abas)
 Depois dos itens acima, passar por todas as abas com os dados reais e listar o que ainda confunde ou erra, para o Marcelo escolher.
