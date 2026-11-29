@@ -1188,7 +1188,8 @@ function abrirDeepLink(){ if(S.deepFeito||!S.model) return; var q=new URLSearchP
   var c=S.model.codigos[cod]||S.model.clientes['COD:'+cod]||S.model.clientes[rgNorm(cod)];
   if(!c){ if(SY.ultima||!syncAtivo()){ S.deepFeito=true; toast('Cliente '+cod+' não encontrado na cesta.','erro'); } return; }
   S.deepFeito=true; S.aba='clientes'; render(); abrirCliente(c.chave); }
-function atualizarTela(){ var a=document.activeElement; if((a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='file')||CSF){ SY.renderPendente=true; return; }
+function emEdicao(a){ return !!a&&((/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='file')||a.isContentEditable||!!(a.closest&&a.closest('.env'))); } /* Task 2 (revisão): balão editável e foco na tela de envio também seguram o redesenho */
+function atualizarTela(){ var a=document.activeElement; if(emEdicao(a)||CSF){ SY.renderPendente=true; return; }
   if($('#modal').classList.contains('on')){ SY.renderPendente=true; return; }
   render(); toast('Base atualizada pela nuvem.','ok'); }
 function telaSync(){ var s=S.sync;
@@ -2972,7 +2973,7 @@ function avLigar(){ if(!syncAtivo()||typeof EventSource==='undefined') return; i
   ['auth_revoked','cancel'].forEach(function(n){ es.addEventListener(n,function(){ try{ es.close(); }catch(e){} AV.es=null; renovarToken().then(function(){ setTimeout(avLigar,1000); }); }); });
   es.onerror=function(){ if(es.readyState===2){ AV.es=null; setTimeout(avLigar,20000); } }; }
 function avRender(){ clearTimeout(AV.rTmr); AV.rTmr=setTimeout(function(){ var a=document.activeElement;
-    if((a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.closest&&a.closest('main,#modal'))||CSF){ AV.pend=true; return; }
+    if((a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.closest&&a.closest('main,#modal'))||(a&&(a.isContentEditable||(a.closest&&a.closest('.env'))))||CSF){ AV.pend=true; return; }
     AV.pend=false; if(['conversas','fila','hoje','painel'].indexOf(S.aba)>=0||$('#modal').classList.contains('on')) render(); },700); }
 document.addEventListener('focusout',function(){ if(AV.pend) setTimeout(avRender,300); });
 async function tratarEvento(e){ if(!e||e.pc===idAba()) return;
@@ -5130,7 +5131,7 @@ function podeSair0(c,sg,ctx,opt){
     if((ctx==='rec'||ctx.indexOf('prod:')===0)&&!its.length) return no('oferta','Sem carne liberada para oferecer'); }
   /* 3. revisor */
   var msg=opt.msg!=null?opt.msg:sg.mensagem, lsP=ctx.indexOf('lista:')===0?((S.campLista||{})[ctx.slice(6)]||{}).texto:null, rascL=lsP!=null&&(!String(lsP).trim()||String(lsP).trim()===CAMP_PADRAO.trim());
-  if(!(rascL&&!opt.envio)){ if(!String(msg||'').trim()) return no('vazia','Mensagem vazia'); var rv=psRevisar(c,sg,msg); if(rv.length) return no('revisor','Revisor: '+rv.join('; '),{rv:rv}); }
+  if(!(rascL&&!opt.envio&&!sg.editadoEquipe)){ /* Task 2 (revisão): texto editado à mão é sempre revisado, mesmo com o rascunho da lista */ if(!String(msg||'').trim()) return no('vazia','Mensagem vazia'); var rv=psRevisar(c,sg,msg); if(rv.length) return no('revisor','Revisor: '+rv.join('; '),{rv:rv}); }
   /* 4. só no envio: travas do produto na hora, janela e limite */
   if(opt.envio){ var trvF=psTravaItens(c,sg); if(trvF) return no('trava',trvF.motivo); var lnE=!sg.linha&&sg.lnOf; if(lnE&&LINHAS_MSG[lnE]&&!linhaLiberada(lnE,opt.data||undefined).ok) return no('linha',LINHAS_MSG[lnE].nome+': '+linhaLiberada(lnE,opt.data||undefined).motivo); /* Task 6: oferta antiga (Produtos, Clientes, Reconquista) também confere a linha na hora de sair */ if(foraDoHorario()) return no('janela','Fora do horário de envio (seg a sáb, '+JANELA.ini+'h às '+JANELA.fim+'h)'); if(opt.semVaga) return no('limite','Limite de mensagens do dia atingido no WhatsApp da loja'); }
   return cesL?{ok:true,tipo:'',motivo:'',sg:sg,cesta:cesL}:{ok:true,tipo:'',motivo:'',sg:sg}; }
@@ -5158,17 +5159,23 @@ function itensCtx(ctx){
   if(ctx.indexOf('prod:')===0){ var ch=ctx.slice(5); if(papelOferta(ch)!=='principal') return []; return clientesDoProduto(ch).map(function(y){ return {c:y.c,prod:ch,modo:'produto'}; }); }
   return []; }
 async function enviarMarcados(ctx){ var q=agendaDe(ctx); if((S.agenda||{})[ctx]&&!q){ toast('A data/hora do agendamento já passou. Ajuste ou apague para enviar agora.','erro'); return; } FM.quandoProx=q; try{ await enviarMarcados0(ctx); } finally{ FM.quandoProx=''; } }
+/* Task 2 (revisão): o preparo de cada tipo de envio, num lugar só (lote e "Enviar só para"): rascunho de lista, kit sem foto, campanha ativa/início, loja da campanha.
+   Devolve {base(c), loja, ctxL} ou null (já avisou a loja). itemDe(chave) = {prod,modo} do cliente. */
+var ENVO={de:''};
+async function preparoEnvio(ctx,itemDe){ itemDe=itemDe||function(){ return {}; };
+  if(ctx==='reconq') return {base:sgReconq,loja:null,ctxL:'reconq'};
+  if(ctx.indexOf('kit:')===0){ var kk=kits().filter(function(x){return x.id===ctx.slice(4);})[0]; if(!kk){ toast('Kit não encontrado.','erro'); return null; } if(!kitImg(kk.id)){ toast('Esse kit está sem foto.','erro'); return null; }
+    if($('#kleg')&&S.kc) S.kc.legendas=$('#kleg').value; return {base:function(c){ return sgKit(c,kk); },loja:null,ctxL:ctx}; }
+  if(ctx.indexOf('camp:')===0){ var cid=ctx.slice(5), cpe=CAMPS[cid]; if(!cpe) return null; if($('#campTexto')) cpe.texto=$('#campTexto').value;  if(cpe.status!=='ativa'){ cpe.status='ativa'; cpe.inicio=cpe.inicio||new Date().toISOString(); } await campGravar(cid,{texto:cpe.texto,status:cpe.status,inicio:cpe.inicio}); return {base:function(c){ return sgCamp(c,cid); },loja:cpe.loja||'cada',ctxL:ctx}; }
+  if(ctx.indexOf('lista:')===0){ var lid=ctx.slice(6), cfE=(S.campLista=S.campLista||{})[lid]||(S.campLista[lid]={texto:CAMP_PADRAO}); if($('#lsTexto')) cfE.texto=$('#lsTexto').value; if(!cfE.texto.trim()||cfE.texto.trim()===CAMP_PADRAO.trim()){ toast('Escreva a mensagem da campanha antes de enviar.','erro'); return null; } return {base:function(c){ return sgLista(c,lid,cfE); },loja:null,ctxL:ctx}; }
+  return {base:function(c){ var it=itemDe(c.chave)||{}; return /^(sug|rec|hoje)$/.test(ctx)?sgAba(c,ctx==='rec'?'rec':''):sugFoco(c,it.prod,it.modo); },loja:null,ctxL:ctx}; }
 async function enviarMarcados0(ctx){ var s=selCtx(ctx), its=s.itens, m=S.model; if(/^(sug|rec|hoje)$/.test(ctx)&&(s.linha||'')!==linhaSelHoje()){ toast('A seleção foi feita em outra linha. Marque de novo.','erro'); return; } /* revisão I3 */
   var lista=Object.keys(its).map(function(k){ return m.clientes[k]; }).filter(Boolean);
   if(!lista.length){ toast('Marque pelo menos um cliente.','erro'); return; }
-  FM.enfileirados={}; /* Task 2: o texto editado à mão (S.edit) vale em todos os ramos (sgEnvio) */
-  if(ctx==='reconq'){ await loteUazapi(lista,function(c){ return sgEnvio(c,ctx,sgReconq(c)); },null,'reconq'); }
-  else if(ctx.indexOf('kit:')===0){ var kk=kits().filter(function(x){return x.id===ctx.slice(4);})[0]; if(!kk){ toast('Kit não encontrado.','erro'); return; } if(!kitImg(kk.id)){ toast('Esse kit está sem foto.','erro'); return; }
-    if($('#kleg')&&S.kc) S.kc.legendas=$('#kleg').value; await loteUazapi(lista,function(c){ return sgEnvio(c,ctx,sgKit(c,kk)); },null,ctx); }
-  else if(ctx.indexOf('camp:')===0){ var cid=ctx.slice(5), cpe=CAMPS[cid]; if(!cpe) return; if($('#campTexto')) cpe.texto=$('#campTexto').value;  if(cpe.status!=='ativa'){ cpe.status='ativa'; cpe.inicio=cpe.inicio||new Date().toISOString(); } await campGravar(cid,{texto:cpe.texto,status:cpe.status,inicio:cpe.inicio}); await loteUazapi(lista,function(c){ return sgEnvio(c,ctx,sgCamp(c,cid)); },cpe.loja||'cada',ctx); }
-  else if(ctx.indexOf('lista:')===0){ var lid=ctx.slice(6), cfE=(S.campLista=S.campLista||{})[lid]||(S.campLista[lid]={texto:CAMP_PADRAO}); if($('#lsTexto')) cfE.texto=$('#lsTexto').value; if(!cfE.texto.trim()||cfE.texto.trim()===CAMP_PADRAO.trim()){ toast('Escreva a mensagem da campanha antes de enviar.','erro'); return; } await loteUazapi(lista,function(c){ return sgEnvio(c,ctx,sgLista(c,lid,cfE)); },null,ctx); }
-  else { await loteUazapi(lista,function(c){ var it=its[c.chave]||{}; return sgEnvio(c,ctx,/^(sug|rec|hoje)$/.test(ctx)?sgAba(c,ctx==='rec'?'rec':''):sugFoco(c,it.prod,it.modo)); },null,ctx); }
-  if(S.edit&&S.edit[ctx]) Object.keys(FM.enfileirados||{}).forEach(function(k){ delete S.edit[ctx][k]; }); /* Task 2: quem foi para a fila volta ao texto do motor */ /* v5.10: rascunho e grupo de controle saem pela porta única (podeSair) */
+  FM.enfileirados={}; var comEd=ENVO.de===ctx; /* Task 2 (revisão): texto editado à mão só vale quando o envio sai da tela de envio (a aba antiga nunca manda um texto que não mostra) */
+  var pr=await preparoEnvio(ctx,function(k){ return its[k]||{}; }); if(!pr) return;
+  await loteUazapi(lista,function(c){ var g=pr.base(c); return comEd?sgEnvio(c,ctx,g):g; },pr.loja,pr.ctxL);
+  if(comEd&&S.edit&&S.edit[ctx]) Object.keys(FM.enfileirados||{}).forEach(function(k){ delete S.edit[ctx][k]; }); /* quem foi para a fila volta ao texto do motor */ /* v5.10: rascunho e grupo de controle saem pela porta única (podeSair) */
   // tira da seleção quem já recebeu; quem passou do limite do lote continua marcado para o próximo envio
   Object.keys(its).forEach(function(k){ var c=m.clientes[k], x=its[k]||{}; if(!c||(FM.enfileirados&&FM.enfileirados[k])||!podeSair(c,null,ctx,{prod:x.prod,modo:x.modo}).ok) delete its[k]; });
   if(Object.keys(its).length) toast(Object.keys(its).length+' cliente(s) continuam marcados (limite de '+(parseInt(uazCfg().loteMax)||30)+' por lote). Clique em Enviar de novo para o próximo lote.','ok');
@@ -5183,8 +5190,11 @@ function reabrirModalCtx(ctx){ if(ctx.indexOf('prod:')===0&&$('#modal').classLis
    o = {titulo, sub, voltar:{aba,rot}, ordem:[[campo,rot]], filtros:html, itens:[{c,prod,modo}] ou function}. */
 function envEdit(ctx){ S.edit=S.edit||{}; return S.edit[ctx]||(S.edit[ctx]={}); }
 function envItem(ctx,ch){ var s=S.selM&&S.selM[selKey(ctx)], it=s&&s.itens[ch]; if(it) return it; var m=(S.envIt||{})[ctx]; return (m&&m[ch])||{}; }
-function sgEnvio(c,ctx,base){ if(!c) return base; var it=base?null:envItem(ctx,c.chave), sg=base||sgDoCtx(c,ctx,it.prod||undefined,it.modo||undefined), ed=((S.edit||{})[ctx]||{})[c.chave];
-  if(ed==null||!sg) return sg; return Object.assign({},sg,{mensagem:ed,editadoEquipe:true}); }
+/* a edição vale só para a mensagem que estava na tela quando foi feita: mesmo dia e mesma base (itens, linha e situação do motor); mudou = a edição cai */
+function envBaseSig(sg){ return sg?[(sg.itens||[]).map(function(x){ return x&&(x.chave||x.produto||x.nome)||''; }).join(','),sg.linha||'',sg.situacao||''].join('|'):''; }
+function envEdDe(ctx,ch,sg){ var mp=(S.edit||{})[ctx], ed=mp&&mp[ch]; if(ed==null) return null; if(typeof ed!=='object'||ed.dia!==hoje()||(sg&&ed.base!==envBaseSig(sg))){ delete mp[ch]; return null; } return ed; }
+function sgEnvio(c,ctx,base){ if(!c) return base; var it=base?null:envItem(ctx,c.chave), sg=base||sgDoCtx(c,ctx,it.prod||undefined,it.modo||undefined), ed=sg?envEdDe(ctx,c.chave,sg):null;
+  if(!ed) return sg; return Object.assign({},sg,{mensagem:ed.txt,editadoEquipe:true}); }
 function envTemEdit(ctx,ch){ return ((S.edit||{})[ctx]||{})[ch]!=null; }
 function envLimparEdit(ch){ Object.keys(S.edit||{}).forEach(function(k){ delete S.edit[k][ch]; }); }
 /* a conferência de um cliente: a mensagem que vai (com a edição) pela porta única, com o texto final */
@@ -5192,7 +5202,7 @@ function envConferir(c,ctx){ var it=envItem(ctx,c.chave), sg=null, ps;
   try{ sg=sgEnvio(c,ctx); }catch(e){ sg=null; }
   if(!sg) return {sg:{mensagem:''},ps:{ok:false,tipo:'erro',motivo:'Não consegui montar a mensagem'},tam:0,ed:false};
   try{ ps=podeSair(c,sg,ctx,{prod:it.prod,modo:it.modo,msg:sg.mensagem}); }catch(e){ ps={ok:false,tipo:'erro',motivo:'Não consegui conferir a mensagem'}; }
-  return {sg:sg,ps:ps,tam:tamMsg(textoFinal(sg.mensagem||'',sg)),ed:envTemEdit(ctx,c.chave)}; }
+  return {sg:sg,ps:ps,tam:tamMsg(textoFinal(sg.mensagem||'',sg)),ed:!!sg.editadoEquipe&&envTemEdit(ctx,c.chave)}; }
 function envRvTxt(r){ if(r.ps.ok) return 'Revisor: ok · '+r.tam+' de '+LIMITE_MSG; return r.ps.tipo==='revisor'?r.ps.motivo:'Não vai: '+r.ps.motivo; }
 /* ritmo do cliente: o do 1º produto da mensagem (2+ compras), senão o geral */
 function envRitmo(c,sg){ var pf=perfilCliente(c), it=((sg&&sg.itens)||[])[0], e=null; try{ e=it?pf.cortes[corte(it.produto||it.nome||'')]:null; }catch(x){ e=null; }
@@ -5202,7 +5212,8 @@ function envRitmo(c,sg){ var pf=perfilCliente(c), it=((sg&&sg.itens)||[])[0], e=
 function envUltTxt(c){ if(!c.ultimaCompra) return '—'; var d=dias(c.ultimaCompra,hoje()); return d<=0?'hoje':d===1?'ontem':d+' dias'; }
 function envUltLongo(c){ var u=envUltTxt(c); return u==='—'?'sem compras':/dias$/.test(u)?'última compra há '+u:'última compra '+u; }
 function envOque(sg){ var its=(sg&&sg.itens)||[]; if(its.length) return its[0].nome||nomeNatural(its[0].produto||'')+'' ; if(sg&&sg.kit) return 'Promoção'; var s=SIT_ABA[sg&&sg.situacao]; return s?s.n:(sg&&sg.campanha?'Campanha':'Mensagem'); }
-function envOqueTxt(sg){ var its=(sg&&sg.itens)||[]; return envOque(sg)+(its.length>1?' +'+(its.length-1):''); }
+function envOqueTxt(sg){ var its=(sg&&sg.itens)||[], t=rgNorm(sg&&sg.mensagem||''), cit=its.filter(function(x){ var n=rgNorm(x.nome||nomeNatural(x.produto||'')); return n&&t.indexOf(n)>=0; }).map(function(x){ return x.nome||nomeNatural(x.produto||''); });
+  return cit.length?listaPT(cit.slice(0,2)):envOque(sg); } /* revisão: só o que a mensagem cita */
 /* a cesta do cliente na linha da mensagem: "pode hoje" (está na cesta da linha) ou "volta dd/mm" (ciclo/recusa) */
 function envCesta(c,sg){ var ln=sg&&sg.linha, L=LINHAS_MSG[ln], out=[], vis={}, pode={}, ces=null;
   if(L){ try{ ces=cestaDaLinha(c,ln,{objetivo:sg.objetivo||'repor',loja:sg.loja||c.loja||''}); }catch(e){ ces=null; } if(ces) (ces.habituais||[]).concat(ces.novidade?[ces.novidade]:[]).forEach(function(x){ pode[x.chave]=x; }); }
@@ -5214,11 +5225,28 @@ function envCesta(c,sg){ var ln=sg&&sg.linha, L=LINHAS_MSG[ln], out=[], vis={}, 
   return {linha:L?L.nome:'',itens:out.slice(0,10)}; }
 function envBotaoTxt(ctx,n){ return ((S.agenda||{})[ctx]?'Agendar ':'Enviar ')+'<span class="seln">'+n+'</span> mensage'+(n===1?'m':'ns'); }
 function envLojaAtual(){ return (typeof restrito==='function'&&PERM.ok&&restrito())?minhaLoja():S.loja; }
+/* revisão: quem pode / quem fica fora, guardado por tela (ctx + versão do motor + base + loja + dia + linha + registros + população) e calculado em partes de 150
+   (como psContar): tocar num cliente, ordenar ou trocar a faixa não refaz a porta para a população inteira. Mais velho que 2 min: mostra o que tem e recalcula por trás. */
+var ENV_TTL=120e3, ENVC={}, ENVTOK={};
+var ENV_CE=(function(){ try{ var d=document.createElement('div'); d.contentEditable='plaintext-only'; return d.contentEditable==='plaintext-only'?'plaintext-only':'true'; }catch(e){ return 'true'; } })();
+function envSplit(ctx,o){ var loja=envLojaAtual(), k=[ctx,S._gv||0,loja,hoje(),linhaSelHoje(),(S.contatos||[]).length,o.chave!=null?'k:'+o.chave:''].join('|'), C=ENVC[ctx], ag=Date.now(),
+    mesmo=!!C&&C.k===k&&C.m===S.model&&(o.chave!=null||C.src===(o.itens||null));
+  if(mesmo&&(!C.pronto||C.rev||ag-C.t<ENV_TTL)) return C;
+  var tok=ENVTOK[ctx]=(ENVTOK[ctx]||0)+1, src=o.itens; if(typeof src==='function') src=src();
+  var its=(src||itensCtx(ctx)).map(function(x){ return x&&x.c?x:{c:x}; }).filter(function(x){ return x.c&&(!loja||x.c.loja===loja); });
+  var N={k:k,m:S.model,src:o.itens||null,t:ag,pronto:false,podem:[],fora:[],mapa:{},n:0,tot:0}, L=[];
+  its.forEach(function(x){ if(N.mapa[x.c.chave]) return; N.mapa[x.c.chave]={prod:x.prod||'',modo:x.modo||''}; L.push(x); }); N.tot=L.length;
+  var i=0, velho=mesmo&&C.pronto;
+  var passo=function(){ if(ENVTOK[ctx]!==tok) return false; var fim=Math.min(L.length,i+150);
+    for(;i<fim;i++){ var x=L[i], ps; try{ ps=podeSair(x.c,null,ctx,{prod:x.prod,modo:x.modo}); }catch(e){ ps={ok:false,motivo:'Não consegui conferir'}; } (ps.ok?N.podem:N.fora).push({c:x.c,prod:x.prod,modo:x.modo,ps:ps}); }
+    N.n=i; if(i<L.length){ setTimeout(function(){ if(passo()) envPronto(ctx,N); },0); return false; } N.pronto=true; N.t=Date.now(); return true; };
+  if(passo()){ ENVC[ctx]=N; return N; }
+  if(velho){ C.rev=true; return C; } ENVC[ctx]=N; return N; }
+function envPronto(ctx,N){ ENVC[ctx]=N; var a=document.activeElement; if(a&&(a.isContentEditable||(/INPUT|TEXTAREA/.test(a.tagName)&&a.type!=='checkbox'))&&a.closest&&a.closest('.env')){ N.pintar=true; return; } /* não apaga o que a loja está digitando */
+  if([].some.call(document.querySelectorAll('.env[data-envctx]'),function(x){ return x.dataset.envctx===ctx; })) envPintar(ctx); }
 function telaEnvio(ctx,o){ o=o||{}; var m=S.model; if(!m) return '<div class="env" data-envctx="'+esc(ctx)+'"></div>';
   S.envOpt=S.envOpt||{}; S.envOpt[ctx]=o; S.envCtx=S.envCtx||{}; S.envCtx[ctx]=1; S.envSel=S.envSel||{}; S.envVer=S.envVer||{}; S.envFolha=S.envFolha||{}; S.envTroca=S.envTroca||{}; S.envOrd=S.envOrd||{};
-  var loja=envLojaAtual(), src=o.itens; if(typeof src==='function') src=src(); var its=(src||itensCtx(ctx)).map(function(x){ return x&&x.c?x:{c:x}; }).filter(function(x){ return x.c&&(!loja||x.c.loja===loja); });
-  var mapa={}, podem=[], fora=[]; its.forEach(function(x){ if(mapa[x.c.chave]) return; mapa[x.c.chave]={prod:x.prod||'',modo:x.modo||''}; var ps; try{ ps=podeSair(x.c,null,ctx,{prod:x.prod,modo:x.modo}); }catch(e){ ps={ok:false,motivo:'Não consegui conferir'}; } (ps.ok?podem:fora).push({c:x.c,prod:x.prod,modo:x.modo,ps:ps}); });
-  S.envIt=S.envIt||{}; S.envIt[ctx]=mapa;
+  var loja=envLojaAtual(), SP=envSplit(ctx,o), podem=SP.podem.slice(), fora=SP.fora, calc=!SP.pronto; S.envIt=S.envIt||{}; S.envIt[ctx]=SP.mapa;
   var ord=S.envOrd[ctx]||'', val=function(y){ var c=y.c; return ord==='nome'?c.nome:ord==='recencia'?-(c.recencia||0):ord==='ultima'?(c.recencia||0):ord==='total'?-(c.total||0):0; };
   if(ord) podem.sort(function(a,b){ var p=val(a), q=val(b); return typeof p==='string'?p.localeCompare(q):p-q; });
   var sel=selCtx(ctx), nSel=Object.keys(sel.itens).length, ver=S.envVer[ctx]==='fora'?'fora':'podem', lim=(S.envLim||{})[ctx]||200;
@@ -5226,18 +5254,19 @@ function telaEnvio(ctx,o){ o=o||{}; var m=S.model; if(!m) return '<div class="en
   var todos=podem.length>0&&podem.every(function(y){ return sel.itens[y.c.chave]; });
   var cab='<div class="env-h">'+(o.voltar?'<button type="button" class="env-volta" data-envvoltar="'+esc(o.voltar.aba||'')+'">← '+esc(o.voltar.rot||'Voltar')+'</button>':'')+
     '<div class="env-tt">'+(o.sub?'<small>'+esc(o.sub)+'</small>':'')+'<h1>'+esc(o.titulo||'Enviar mensagens')+'</h1></div>'+
-    '<div class="env-ver" role="group" aria-label="Mostrar"><button type="button" class="env-ch'+(ver==='podem'?' on':'')+'" aria-pressed="'+(ver==='podem')+'" data-envver="podem" data-envctx="'+esc(ctx)+'">Podem receber ('+num(podem.length)+')</button>'+
-    '<button type="button" class="env-ch'+(ver==='fora'?' on':'')+'" aria-pressed="'+(ver==='fora')+'" data-envver="fora" data-envctx="'+esc(ctx)+'">Fora hoje ('+num(fora.length)+')</button></div></div>';
+    '<div class="env-ver" role="group" aria-label="Mostrar"><button type="button" class="env-ch'+(ver==='podem'?' on':'')+'" aria-pressed="'+(ver==='podem')+'" data-envver="podem" data-envctx="'+esc(ctx)+'">Podem receber ('+(calc?'…':num(podem.length))+')</button>'+
+    '<button type="button" class="env-ch'+(ver==='fora'?' on':'')+'" aria-pressed="'+(ver==='fora')+'" data-envver="fora" data-envctx="'+esc(ctx)+'">Fora hoje ('+(calc?'…':num(fora.length))+')</button></div></div>';
   var fx=(o.ordem&&o.ordem.length?'<div class="env-ord" role="group" aria-label="Ordenar"><span>Ordenar:</span>'+o.ordem.map(function(x){ return '<button type="button" class="env-ch mini'+(ord===x[0]?' on':'')+'" data-envord="'+esc(x[0])+'" data-envctx="'+esc(ctx)+'">'+esc(x[1])+'</button>'; }).join('')+'</div>':'')+(o.filtros||'');
   var lista;
-  if(ver==='fora') lista='<div class="env-cab"><span class="env-nm">Cliente</span><span class="env-mot">Por que fica fora hoje</span><span class="env-ul">Última compra</span></div>'+
+  if(calc) lista='<div class="vazio env-vz env-calc" role="status">Calculando quem pode receber hoje… ('+num(SP.n)+' de '+num(SP.tot)+')</div>';
+  else if(ver==='fora') lista='<div class="env-cab"><span class="env-nm">Cliente</span><span class="env-mot">Por que fica fora hoje</span><span class="env-ul">Última compra</span></div>'+
       (fora.length?fora.slice(0,lim).map(function(y){ return '<div class="env-li fora" data-envfora="'+esc(y.c.chave)+'"><div class="env-nm"><b>'+esc(y.c.nome)+'</b><small>'+esc(lojaTxtCurto(y.c))+'</small></div><div class="env-mot">'+esc(y.ps.motivo||'')+'</div><div class="env-ul">'+esc(envUltTxt(y.c))+'</div></div>'; }).join(''):'<div class="vazio env-vz">Ninguém fica fora hoje.</div>');
   else lista='<div class="env-cab"><input type="checkbox" data-envall="'+esc(ctx)+'" aria-label="Marcar todos"'+(todos?' checked':'')+(podem.length?'':' disabled')+'><span class="env-nm">Cliente</span><span class="env-oq">O que vai na mensagem</span><span class="env-ul">Última compra</span></div>'+
-      (podem.length?podem.slice(0,lim).map(function(y){ var sg=null; try{ sg=sgDoCtx(y.c,ctx,y.prod||undefined,y.modo||undefined); }catch(e){} var ed=envTemEdit(ctx,y.c.chave), sit=SIT_ABA[sg&&sg.situacao];
-        return '<div class="env-li'+(y.c.chave===chS?' on':'')+'" data-envcli="'+esc(y.c.chave)+'" data-envctx="'+esc(ctx)+'">'+chkSel(ctx,y.c,y.prod,y.modo)+'<div class="env-nm"><b>'+esc(y.c.nome)+'</b><small>'+esc(envRitmo(y.c,sg)+(sit?' · '+sit.n:''))+(ed?' · ':'')+'<span class="env-selo mini"'+(ed?'':' hidden')+'>Editada à mão</span></small></div>'+
+      (podem.length?podem.slice(0,lim).map(function(y){ var sg=null; try{ sg=sgDoCtx(y.c,ctx,y.prod||undefined,y.modo||undefined); }catch(e){} var ed=!!(sg&&envEdDe(ctx,y.c.chave,sg)), sit=SIT_ABA[sg&&sg.situacao];
+        return '<div class="env-li'+(y.c.chave===chS?' on':'')+'" tabindex="0" role="button" aria-label="'+esc('Ver a mensagem de '+y.c.nome)+'" data-envcli="'+esc(y.c.chave)+'" data-envctx="'+esc(ctx)+'">'+chkSel(ctx,y.c,y.prod,y.modo)+'<div class="env-nm"><b>'+esc(y.c.nome)+'</b><small>'+esc(envRitmo(y.c,sg)+(sit?' · '+sit.n:''))+(ed?' · ':'')+'<span class="env-selo mini"'+(ed?'':' hidden')+'>Editada à mão</span></small></div>'+
           '<div class="env-oq" title="'+esc(sg&&sg.mensagem||'')+'">'+esc(envOqueTxt(sg))+'</div><div class="env-ul">'+esc(envUltTxt(y.c))+'</div></div>'; }).join(''):'<div class="vazio env-vz">Ninguém pode receber esta mensagem hoje.'+(fora.length?' Veja "Fora hoje".':'')+'</div>');
   var mais=(ver==='fora'?fora.length:podem.length)>lim?'<div class="mais"><button type="button" class="btn sec" data-envmais="'+esc(ctx)+'">Mostrar mais ('+num((ver==='fora'?fora.length:podem.length)-lim)+')</button></div>':'';
-  var prev=cS?envPrevia(cS,ctx):'<div class="vazio">Escolha um cliente na lista para ver a mensagem.</div>';
+  var prev=calc?'':cS?envPrevia(cS,ctx):'<div class="vazio">Escolha um cliente na lista para ver a mensagem.</div>';
   var vagas=loja?Math.max(0,tetoDia(loja)-enviadasHoje(loja)):null, podeEnv=uazAtivo()||syncAtivo();
   var barra='<div class="env-bar'+(nSel?' tem':'')+'" data-ctxbar="'+esc(ctx)+'"><b><span class="seln">'+nSel+'</span> <span class="env-mk">'+(nSel===1?'marcado':'marcados')+'</span></b><span class="env-bi">cabem '+(vagas==null?'—':num(vagas))+' hoje · saem das '+JANELA.ini+'h às '+JANELA.fim+'h</span>'+
     (podeEnv?'<label class="env-ag" title="Deixe em branco para enviar agora. Com data e hora, as mensagens esperam na fila e saem a partir desse horário (tudo é conferido de novo na hora).">⏰ <span class="env-agt">Agendar</span> <input type="datetime-local" aria-label="Agendar para" data-agenda="'+esc(ctx)+'" value="'+esc((S.agenda||{})[ctx]||'')+'"></label>'+
@@ -5251,7 +5280,7 @@ function envPrevia(c,ctx){ var r=envConferir(c,ctx), sg=r.sg, nm=primeiroNome(c.
       '<small class="nota">'+(tr&&ces.linha?'Toque num produto que pode hoje para pôr ou tirar da mensagem (até 3).':'Só aparece o que '+esc(nm)+' compra. Nada de bebida, carvão ou acessório.')+'</small></div>':'';
   return '<div class="env-ph"><div><small>Prévia para</small><b class="env-pn">'+esc(c.nome)+'</b><small>'+esc(envRitmo(c,sg)+' · '+envUltLongo(c))+'</small></div><button type="button" class="env-bt env-fx-cel" data-envfechar="'+esc(ctx)+'">Fechar</button></div>'+
     '<small class="env-dica">Toque na mensagem para mudar o texto só para '+esc(nm)+'.</small>'+
-    '<div class="env-balao'+(r.ed?' ed':'')+(r.ps.ok?'':' ruim')+'" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Mensagem para '+esc(nm)+'" data-envtxt="'+esc(c.chave)+'" data-envctx="'+esc(ctx)+'">'+esc(sg.mensagem||'')+'</div>'+
+    '<div class="env-balao'+(r.ed?' ed':'')+(r.ps.ok?'':' ruim')+'" contenteditable="'+ENV_CE+'" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Mensagem para '+esc(nm)+'" data-envtxt="'+esc(c.chave)+'" data-envctx="'+esc(ctx)+'">'+esc(sg.mensagem||'')+'</div>'+
     '<div class="env-st"><span class="env-selo"'+(r.ed?'':' hidden')+'>Editada à mão</span><span class="env-rv'+(r.ps.ok?'':' ruim')+'" role="status">'+esc(envRvTxt(r))+'</span>'+
       '<button type="button" class="env-bt" data-envdesfazer="'+esc(c.chave)+'" data-envctx="'+esc(ctx)+'"'+(r.ed?'':' hidden')+'>Desfazer</button>'+
       '<button type="button" class="env-bt env-um" data-envum="'+esc(c.chave)+'" data-envctx="'+esc(ctx)+'">Enviar só para '+esc(nm)+'</button></div>'+
@@ -5265,7 +5294,7 @@ function envLerBalao(el){ return String(el.innerText||el.textContent||'').replac
 var ENVT={};
 function envDigitou(el){ var ctx=el.dataset.envctx, ch=el.dataset.envtxt, c=S.model&&S.model.clientes[ch]; if(!c) return; var it=envItem(ctx,ch), base=null, txt=envLerBalao(el);
   try{ base=sgDoCtx(c,ctx,it.prod||undefined,it.modo||undefined); }catch(e){}
-  if(base&&editadoPelaEquipe(base,txt)) envEdit(ctx)[ch]=txt; else delete envEdit(ctx)[ch];
+  if(base&&editadoPelaEquipe(base,txt)) envEdit(ctx)[ch]={txt:txt,dia:hoje(),base:envBaseSig(base)}; else delete envEdit(ctx)[ch];
   var ed=envTemEdit(ctx,ch), box=el.closest('.env'); el.classList.toggle('ed',ed);
   if(box){ [].forEach.call(box.querySelectorAll('.env-prev .env-selo,[data-envdesfazer]'),function(x){ x.hidden=!ed; });
     [].forEach.call(box.querySelectorAll('.env-li[data-envcli]'),function(li){ if(li.dataset.envcli!==ch) return; var s=li.querySelector('.env-selo'); if(s) s.hidden=!ed; }); }
@@ -5277,8 +5306,9 @@ function envStatus(ctx,ch){ var c=S.model&&S.model.clientes[ch]; if(!c) return; 
 /* "Enviar só para X": a mesma fila e a mesma porta; texto barrado não entra */
 async function envUm(ctx,ch){ var c=S.model&&S.model.clientes[ch]; if(!c) return; clearTimeout(ENVT[ctx]); var r=envConferir(c,ctx);
   if(!r.ps.ok){ envStatus(ctx,ch); toast('Não foi para a fila: '+r.ps.motivo,'erro'); return; }
-  FM.enfileirados={}; await loteUazapi([c],function(){ return sgEnvio(c,ctx); },null,ctx);
-  if(FM.enfileirados&&FM.enfileirados[ch]){ delete envEdit(ctx)[ch]; var s=S.selM&&S.selM[selKey(ctx)]; if(s) delete s.itens[ch]; S.envFolha=S.envFolha||{}; S.envFolha[ctx]=false; }
+  var pr=await preparoEnvio(ctx,function(k){ return envItem(ctx,k); }); if(!pr) return; /* as mesmas guardas do lote (rascunho, kit sem foto, campanha, loja) */
+  FM.enfileirados={}; await loteUazapi([c],function(){ return sgEnvio(c,ctx,pr.base(c)); },pr.loja,pr.ctxL);
+  ENVC[ctx]=null; if(FM.enfileirados&&FM.enfileirados[ch]){ delete envEdit(ctx)[ch]; var s=S.selM&&S.selM[selKey(ctx)]; if(s) delete s.itens[ch]; S.envFolha=S.envFolha||{}; S.envFolha[ctx]=false; }
   envPintar(ctx); }
 function mostrarEnvio(ctx,o){ S.envTela={ctx:ctx,o:o||{},aba:S.aba}; render(); }
 function colMsg(c,sg,semRegen){ var e=estadoContato(c), linha=(sg.modoLinha?prevMsg(sg.mensagem):(sg.mensagem||'').split('\n')[1])||(sg.semLinha||(sg.cesta&&!sg.cesta.ok?sg.cesta.motivo:'')||'');
@@ -5901,6 +5931,7 @@ function exportCad(){ var m=S.model, lojas=lojasTodas(), rows=[]; var meses={}; 
 function bind(){
   document.addEventListener('click',chipClique,true);
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&CSF){ e.stopPropagation(); csFechar(); } },true);
+  document.addEventListener('keydown',function(e){ var r=e.target; if(!(r&&r.matches&&r.matches('.env-li[data-envcli]'))||(e.key!=='Enter'&&e.key!==' ')) return; e.preventDefault(); var cx=r.dataset.envctx; S.envSel[cx]=r.dataset.envcli; S.envFolha[cx]=true; envPintar(cx); var nr=document.querySelector('.env-li[data-envcli="'+CSS.escape(r.dataset.envcli)+'"]'); if(nr) try{ nr.focus({preventScroll:true}); }catch(_){} }); /* Task 2 (revisão): linha da tela de envio pelo teclado */
   window.addEventListener('scroll',function(e){ if(CSF&&!CSF.el.classList.contains('cel')&&!(e.target&&e.target.nodeType===1&&CSF.el.contains(e.target))) csFechar(); var g=e.target&&e.target.classList&&e.target.classList.contains('chipseg')?e.target:null; if(g) g.classList.toggle('cs-dir',g.scrollWidth-g.clientWidth-g.scrollLeft>4); },true);
   window.addEventListener('resize',function(){ if(CSF) csFechar(); csFaixasDepois(); });
   try{ new MutationObserver(function(){ csFaixasDepois(); }).observe(document.body,{childList:true,subtree:true}); }catch(_){}
@@ -5916,9 +5947,11 @@ function bind(){
       if((b=t.closest('[data-envfechar]'))){ S.envFolha[ecx]=false; envPintar(ecx); return; }
       if((b=t.closest('[data-envdesfazer]'))){ delete envEdit(ecx)[b.dataset.envdesfazer]; envPintar(ecx); toast('Voltou ao texto do sistema.','ok'); return; }
       if((b=t.closest('[data-envum]'))){ await envUm(ecx,b.dataset.envum); return; }
+      if((b=t.closest('[data-selenviar]'))){ ENVO.de=ecx; try{ await enviarMarcados(ecx); } finally{ ENVO.de=''; ENVC[ecx]=null; } return; } /* revisão: só o envio desta tela usa o texto editado */
+      if((b=t.closest('[data-regenl],[data-escprod]'))){ var chR=b.dataset.regenl||b.dataset.esccli; if(envTemEdit(ecx,chR)&&!confirm('A mensagem de '+primeiroNome((S.model.clientes[chR]||{}).nome||'')+' foi editada à mão. '+(b.dataset.regenl?'Gerar outra versão':'Trocar o produto')+' e perder o texto editado?')){ e.stopPropagation(); return; } }
       if((b=t.closest('[data-envtroca]'))){ S.envTroca[ecx]=!S.envTroca[ecx]; envPintar(ecx); return; }
-      if((b=t.closest('[data-envall]'))){ var sxa=selCtx(ecx), lsa=Object.keys((S.envIt||{})[ecx]||{}), mrk=b.checked;
-        lsa.forEach(function(k){ var ca=S.model.clientes[k], ia=S.envIt[ecx][k]||{}; if(!ca) return; if(!mrk){ delete sxa.itens[k]; return; } if(!sxa.itens[k]&&podeSair(ca,null,ecx,{prod:ia.prod,modo:ia.modo}).ok) sxa.itens[k]={prod:ia.prod||'',modo:ia.modo||''}; });
+      if((b=t.closest('[data-envall]'))){ var sxa=selCtx(ecx), SPa=ENVC[ecx], mrk=b.checked; if(!SPa||!SPa.pronto) return;
+        if(!mrk) Object.keys(SPa.mapa).forEach(function(k){ delete sxa.itens[k]; }); else SPa.podem.forEach(function(y){ if(!sxa.itens[y.c.chave]) sxa.itens[y.c.chave]={prod:y.prod||'',modo:y.modo||''}; });
         envPintar(ecx); return; }
       if((b=t.closest('[data-envcli]'))&&!t.closest('input,button,a,label,[contenteditable]')){ S.envSel[ecx]=b.dataset.envcli; S.envFolha[ecx]=true; envPintar(ecx); return; } }
     if(t.id==='lgSair'){ sairLogin(); return; }
@@ -6005,7 +6038,7 @@ function bind(){
     if(t.id==='campRenom'){ var cpr=CAMPS[S.campAt], nn6=prompt('Nome da campanha:',cpr.nome); if(!nn6) return; cpr.nome=nn6.trim(); await campGravar(S.campAt,{nome:cpr.nome}); render(); return; }
     if(t.id==='campDel'){ if(!confirm('Apagar a campanha "'+CAMPS[S.campAt].nome+'"? As mensagens já enviadas continuam no histórico.')) return; delete CAMPS[S.campAt]; await campGravar(S.campAt,null); S.campAt=null; render(); return; }
     if(t.id==='campSalvar'){ var cps=CAMPS[S.campAt]; cps.texto=$('#campTexto').value; await campGravar(S.campAt,{texto:cps.texto}); render(); toast('Campanha salva.','ok'); return; }
-    if((b=t.closest('[data-escprod]'))){ e.stopPropagation(); var ce5=S.model.clientes[b.dataset.esccli]; if(!ce5) return; var envE=b.closest('.env'); if(envE){ S.escolha=S.escolha||{}; if(!S.escolha[ce5.chave]){ try{ S.escolha[ce5.chave]=(sgDoCtx(ce5,envE.dataset.envctx).itens||[]).map(function(x){ return x.chave; }); }catch(_){} } envLimparEdit(ce5.chave); } /* Task 2: troca na tela de envio parte da mensagem que está na prévia */ trocarProduto(ce5,b.dataset.escprod); var mc=$('#modal .modal-c'), noM=$('#modal').classList.contains('on')&&b.closest('#modal'), sc=mc?mc.scrollTop:0; if(noM){ abrirCliente(ce5.chave); mc.scrollTop=sc; } else render(); return; }
+    if((b=t.closest('[data-escprod]'))){ e.stopPropagation(); var ce5=S.model.clientes[b.dataset.esccli]; if(!ce5) return; var envE=b.closest('.env'); if(envE){ S.escolha=S.escolha||{}; ENVC[envE.dataset.envctx]=null; if(!S.escolha[ce5.chave]){ try{ S.escolha[ce5.chave]=(sgDoCtx(ce5,envE.dataset.envctx).itens||[]).map(function(x){ return x.chave; }); }catch(_){} } envLimparEdit(ce5.chave); } /* Task 2: troca na tela de envio parte da mensagem que está na prévia */ trocarProduto(ce5,b.dataset.escprod); var mc=$('#modal .modal-c'), noM=$('#modal').classList.contains('on')&&b.closest('#modal'), sc=mc?mc.scrollTop:0; if(noM){ abrirCliente(ce5.chave); mc.scrollTop=sc; } else render(); return; }
     if((b=t.closest('[data-visor]'))){ S.visor=S.visor||{}; S.visor[b.dataset.visor]=(S.visor[b.dataset.visor]||0)+(+b.dataset.vd); render(); return; }
     if(t.id==='anRodar'){ rodarAnalise(); return; }
     if(t.id==='aprRodar'){ aprenderMensagensEquipe(false); return; }
@@ -6235,7 +6268,7 @@ async function init(){
     window.addEventListener('focus',function(){ agendarSync(300); });
     window.addEventListener('online',function(){ agendarSync(300); });
     window.addEventListener('beforeunload',function(e){ if(UZ.lote&&!UZ.lote.fim){ e.preventDefault(); e.returnValue=''; } });
-    setInterval(function(){ if(!SY.renderPendente) return; var a=document.activeElement; if((a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='file')||CSF) return; if($('#modal').classList.contains('on')) return; SY.renderPendente=false; render(); toast('Base atualizada pela nuvem.','ok'); },1500);
+    setInterval(function(){ if(!SY.renderPendente) return; var a=document.activeElement; if(emEdicao(a)||CSF) return; if($('#modal').classList.contains('on')) return; SY.renderPendente=false; render(); toast('Base atualizada pela nuvem.','ok'); },1500);
   }catch(e){ console.error(e); $('#main').innerHTML='<div class="erro">Erro ao iniciar: '+esc(e.message)+'</div>'; }
 }
 init();
