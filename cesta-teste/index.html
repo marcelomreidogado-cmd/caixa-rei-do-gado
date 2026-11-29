@@ -5676,7 +5676,7 @@ async function crNoite(){ var lj=envLojaAtual()||'', hj=hoje();
   if(!lj){ lj=await escolherLoja('Para qual loja é esta Noite de hambúrguer?',false,''); if(!lj||lj==='cada') return; } /* revisão: em "Todas as lojas", a loja escolhida — e a campanha dela de hoje é reaproveitada */
   var id=Object.keys(CAMPS).filter(function(k){ var c=CAMPS[k]; return c&&c.objetivo==='noite_hamb'&&c.linha==='hamb'&&(c.loja||'')===lj&&String(c.criadaEm||'').slice(0,10)===hj&&c.status!=='encerrada'&&podeLoja(c.loja); })[0];
   if(!id){ var o={nome:'Noite de hambúrguer · '+dBR(hj).slice(0,5),linha:'hamb',objetivo:'noite_hamb',filtros:{lojas:[],dias:'',produtos:[]},texto:'',controle:false,promo:false}; if(lj) o.loja=lj; id=await novaCampanha(o); if(!id) return; }
-  crNovo({passo:4,oque:'noite',linha:'hamb',objetivo:'noite_hamb',id:id}); S.campAt=id; window.scrollTo(0,0); render(); }
+  crNovo(crDeCamp(id)); /* revisão: a Noite reaberta fica com o público atual (modo 'atual'), não com a frase padrão */ S.campAt=id; window.scrollTo(0,0); render(); }
 /* cliques do Criar (chamado no começo do clique global) */
 async function crClique(t){ var b, e=crEstado();
   if((b=t.closest('[data-crque]'))){ var q=b.dataset.crque; S.campAt=null; S.criarAnt=false;
