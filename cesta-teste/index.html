@@ -2293,8 +2293,8 @@ function dlVocab(){ var V=vocab(); return '<datalist id="dlvoc">'+Object.keys(V)
    "Clientes que [não compram] [dia a dia] há [21] a [31] dias" = regra {k:'linhaDias', modo:'nao'|'sim', linha:'dia'|'churrasco'|'hamb'|'', a, b}.
    nao: a ÚLTIMA compra da linha foi há entre a e b dias (quem nunca comprou a linha fica fora). sim: ALGUMA compra da linha caiu entre a e b dias atrás.
    a ou b vazio = sem limite daquele lado; a > b = os dois trocados. Dias contados até hoje (hoje()), como o perfil do cliente. */
-var PUB_MODOS=[['nao','não compram'],['sim','compram']];
-var PUB_LINHAS=[['dia','dia a dia'],['churrasco','churrasco'],['hamb','hambúrguer'],['','qualquer linha']];
+var PUB_MODOS=[['nao','não compram'],['sim','compraram']];
+var PUB_LINHAS=[['dia','dia a dia'],['churrasco','churrasco'],['hamb','hambúrguer'],['','qualquer produto']];
 var PUB_ATALHOS=[['1-4','1–4'],['15-30','15–30'],['30-60','30–60'],['60-90','60–90'],['90-','90+']];
 function pubPadrao(){ return {k:'linhaDias',modo:'nao',linha:'dia',a:21,b:31}; }
 function pubNum(x){ if(x===''||x==null) return null; var n=+x; return isFinite(n)?n:null; }
@@ -2311,9 +2311,9 @@ function pubFaixa(r){ var a=pubNum(r.a), b=pubNum(r.b); if(a!=null&&b!=null&&a>b
 function linhaDiasOk(c,r){ var f=pubFaixa(r), h=hoje(), l=LINHAS_MSG[r.linha]?r.linha:'', dentro=function(dt){ var d=dias(dt,h); return (f.a==null||d>=f.a)&&(f.b==null||d<=f.b); };
   if(r.modo==='sim') return datasLinha(c)[l].some(dentro);
   var u=ultimaCompraLinha(c,l); return !!u&&dentro(u); }
-function fraseLinhaDias(r){ var f=pubFaixa(r||{}), ln=(PUB_LINHAS.filter(function(x){ return x[0]===(LINHAS_MSG[r.linha]?r.linha:''); })[0]||PUB_LINHAS[3])[1];
+function fraseLinhaDias(r){ r=r||{}; var f=pubFaixa(r), l=LINHAS_MSG[r.linha]?r.linha:'', ln=l?PUB_LINHAS.filter(function(x){ return x[0]===l; })[0][1]:(r.modo==='sim'?'algo':'nada'); /* revisão: "compraram algo" / "não compram nada" */
   var fx=f.a!=null&&f.b!=null?(f.a===f.b?'há '+f.a+' dias':'há '+f.a+' a '+f.b+' dias'):f.a!=null?'há '+f.a+' dias ou mais':f.b!=null?'há até '+f.b+' dias':'em qualquer data';
-  return (r.modo==='sim'?'Compram ':'Não compram ')+ln+' '+fx; }
+  return (r.modo==='sim'?'Compraram ':'Não compram ')+ln+' '+fx; }
 /* a regra da frase de um dono ('novo', 'camp' ou 'seg_'+id): a gravada ou, se ainda não há, o padrão (só grava quando a loja mexe) */
 function pubRegra(dono){ var arr=regrasDe(dono), i=-1; arr.forEach(function(r,k){ if(i<0&&r&&r.k==='linhaDias') i=k; });
   if(i>=0) return {arr:arr,i:i,r:arr[i]}; S.pubRas=S.pubRas||{}; return {arr:arr,i:-1,r:S.pubRas[dono]||(S.pubRas[dono]=pubPadrao())}; }
@@ -2338,7 +2338,7 @@ function montaPublico(dono){ dono=String(dono||'novo'); var x=pubRegra(dono), r=
 var PUBC={}, PUBR={};
 function pubBase(){ var m=S.model; if(!m||!m.lista) return []; var lj=restrito()?minhaLoja():S.loja; if(restrito()&&!lj) return []; return lj?m.lista.filter(function(c){ return c.loja===lj; }):m.lista; }
 function pubChave(dono){ var m=S.model; return [dono,JSON.stringify(pubEfetivas(dono)),restrito()?'r:'+minhaLoja():S.loja||'',hoje(),S._gv||0,pfVer(),(S.contatos||[]).length,m&&m.refData||'',m&&m.lista?m.lista.length:0].join('|'); }
-function pubContagem(dono){ var k=pubChave(dono), c=PUBC[k]; return c&&S.model===c.m&&Date.now()-c.t<PS_VALIDADE?c.r:null; }
+function pubContagem(dono){ var k=pubChave(dono), c=PUBC[dono]; return c&&c.k===k&&S.model===c.m&&Date.now()-c.t<PS_VALIDADE?c.r:null; } /* revisão: uma entrada por dono (não segura modelos antigos) */
 function pubContTxt(dono){ var r=pubContagem(dono); if(r) return pubContHtml(r); pubContar(dono); return '<span class="pubm-calc">calculando…</span>'; }
 function pubContHtml(r){ if(!r.n) return 'Nenhum cliente com essa condição.';
   var mot=Object.keys(r.fora).sort(function(x,y){ return r.fora[y]-r.fora[x]; }), nf=r.n-r.ok, mt=mot.slice(0,3).map(function(x){ return esc(x)+' '+r.fora[x]; }).join(', ')+(mot.length>3?', …':'');
@@ -2349,14 +2349,14 @@ function pubContar(dono){ var k=pubChave(dono); if(PUBR[dono]&&PUBR[dono].k===k)
     for(;i<fim;i++){ var c=base[i], dentro=true; for(var j=0;j<rs.length;j++) if(!avaliaRegra(c,rs[j])){ dentro=false; break; } if(!dentro) continue; acc.n++;
       var ps; try{ ps=podeSair(c,null,'1a1'); }catch(e){ ps={ok:false,motivo:'erro ao conferir'}; } if(ps.ok) acc.ok++; else { var mo=ps.motivo||'fora'; acc.fora[mo]=(acc.fora[mo]||0)+1; } }
     if(i<base.length){ setTimeout(passo,0); return; }
-    delete PUBR[dono]; PUBC[k]={r:acc,t:Date.now(),m:m}; [].forEach.call(document.querySelectorAll('.pubm'),function(bx){ if(bx.dataset.pdono!==dono) return; var ct=bx.querySelector('.pubm-cont'); if(ct&&pubChave(dono)===k) ct.innerHTML=pubContHtml(acc); }); };
+    delete PUBR[dono]; PUBC[dono]={k:k,r:acc,t:Date.now(),m:m}; if(pubChave(dono)!==k){ pubPintar(dono); return; } /* revisão: a chave mudou no meio da conta = conta de novo (nunca fica em "calculando…") */ [].forEach.call(document.querySelectorAll('.pubm'),function(bx){ if(bx.dataset.pdono!==dono) return; var ct=bx.querySelector('.pubm-cont'); if(ct) ct.innerHTML=pubContHtml(acc); }); };
   setTimeout(passo,0); }
 /* grava o rascunho ('novo') como segmento; nome repetido (sem acento nem maiúsculas) é recusado */
-function salvarPublico(nome){ nome=String(nome||'').trim(); if(!nome){ toast('Dê um nome ao público.','erro'); return null; }
+async function salvarPublico(nome){ nome=String(nome||'').trim(); if(!nome){ toast('Dê um nome ao público.','erro'); return null; }
   var ja=Object.keys(CRM.seg).filter(function(x){ return CRM.seg[x]&&rgNorm(CRM.seg[x].nome)===rgNorm(nome); })[0]; if(ja){ toast('Já existe um público com o nome "'+CRM.seg[ja].nome+'".','erro'); return null; }
   var id='S'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36), rs=JSON.parse(JSON.stringify(pubEfetivas('novo'))), em=new Date().toISOString(), por=quemSou();
   CRM.seg[id]={nome:nome,regras:rs,criadoPor:por,criadoEm:em,por:por,cor:CORES_SEG[Object.keys(CRM.seg).length%CORES_SEG.length]};
-  crmGravar('seg',id,CRM.seg[id]); return id; }
+  await crmGravar('seg',id,CRM.seg[id]); S.pubNovo=null; return id; } /* revisão: espera a gravação e limpa o rascunho */
 
 /* ---- busca em português → regras (sem IA externa: interpreta palavras-chave) ---- */
 function interpretarBusca(txt){ var q=' '+rgNorm(txt||'').toLowerCase()+' ', R=[], tem=function(re){ return re.test(q); }, numDe=function(re){ var m=re.exec(q); return m?+m[1].replace(/\./g,''):null; };
