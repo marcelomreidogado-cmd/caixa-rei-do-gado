@@ -214,6 +214,17 @@ Valem para Hoje, Sugestões, Recompra, Reconquista, Campanhas (inclusive Boas-vi
     - 151 itens da fila da Coronel removidos (campanha `Cmx0hsuo8`, agendados para 30/11 e 02/12; cópia enviada ao Marcelo);
     - campanhas `Cmx0hsuo8`, `Cdesc2511` e `Cmx19kq4j` encerradas;
     - Kit Burger Black pausado.
+  - **29/11, 21h, a pedido do Marcelo:**
+    - **Clientes que não recebem mensagens:** pausa permanente em `vinculos/{nk}.pausa` (motivo "não recebe mensagens: …"), 21 nomes:
+      - restaurantes: Lenha, Duettos, La Bodega;
+      - churrasqueiros;
+      - Duettos;
+      - loja: Loja Coronel, Isadora loja de conveniência;
+      - parentes: tio/tia, irmão/irmã, cunhado do Igor;
+      - funcionários com cadastro de cliente pelo nome ou celular do RH (`rh_employees`): Igor Ferreira, Márcio Gonçalves, Gustavo Bernardes.
+    - Os "LOJA CONSUMO"/"MANIPULADOR"/"…LOJA" já eram internos (`RE_INTERNO`) e nunca entram como cliente.
+    - "MARCELO" (o dono) não foi pausado pelo nome, porque há 14 clientes só "MARCELO" e a pausa é por nome. Bianca Amador não aparece no cadastro.
+    - Envios 1 a 1 de 27–28/11: conferido que todo envio contado em `fila_cont` tem registro em `contatos` (nada a reconstruir).
 
 ## O que o Rei do Gado faz (regra do Marcelo, 20/11/2026 — nunca inventar)
 O Rei do Gado não é genérico. **Nenhuma mensagem, pergunta, sugestão ou texto de exemplo pode oferecer preparo, serviço, produto ou condição que o Marcelo não tenha dito que a loja faz.** Na dúvida, perguntar ao Marcelo antes; não completar com "o que açougue costuma fazer".
