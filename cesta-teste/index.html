@@ -700,6 +700,7 @@ details.ag-ex{margin-top:8px;font-size:12.5px}
 .cr-4h{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.cr-4h .nota{margin:0}
 .cr-4t{display:flex;align-items:center;gap:8px;min-width:0}.cr-4t b{font-size:18px;overflow-wrap:anywhere}
 .cr .pe-lk{white-space:normal;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.cr-pubfx{display:flex;flex-direction:column;gap:8px}.cr-pubt{display:flex;flex-direction:column;gap:2px}.cr-pubt span{color:var(--mut);font-size:13px}
 .cr-4s{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:13px;color:var(--mut)}
 @media (max-width:760px){.cr-oq{grid-template-columns:1fr 1fr}.cr-oc{padding:12px}.cr-pas li{padding:6px 10px;font-size:13px}.cr-msg{flex-basis:100%}.cr-sec{flex-basis:100%}.cr-nav .btn{flex:1 1 auto}}
 </style>
@@ -2188,15 +2189,18 @@ function clNome(l,o){ return (LINHAS_MSG[l]?LINHAS_MSG[l].nome:'Campanha')+' · 
 function clPromoOk(ces,cp){ return !!(ces&&ces.ok&&cp.produtoPromo&&(ces.habituais||[]).some(function(x){ return x.chave===cp.produtoPromo; })); }
 function clPromoNome(cp){ var p=S.model&&S.model.produtos[cp.produtoPromo]; return p?nomeNatural(p.produto):'o produto da promoção'; }
 /* quem a campanha procura (antes da cesta e da porta): loja, tempo sem comprar, produtos e o público do objetivo */
-function clCandidatos(cp){ var m=S.model; if(!m||!m.lista||!cp.linha) return []; var f=cp.filtros||{}, lojas=f.lojas||[], prods=cp.objetivo==='promo'?[]:(f.produtos||[]), o=cp.objetivo||'repor', h=hoje(), rg=(cp.regras||[]).filter(function(r){ return r&&r.k; }); /* Task 4: público do Criar (cp.regras) filtra antes da cesta */
-  return m.lista.filter(function(c){ if(cp.loja&&c.loja!==cp.loja) return false; if(lojas.length&&lojas.indexOf(c.loja)<0) return false; if(!podeLoja(c.loja)||!foneWa(c.celular)) return false;
+function clCandidatos(cp){ var m=S.model; if(!m||!m.lista||!cp.linha) return []; var h=hoje(); return m.lista.filter(function(c){ return clCandOk(cp,c,h); }); }
+/* Task 4 (revisão): um cliente entra no público da campanha por linha? (a mesma conta de clCandidatos, usada também na contagem do Criar) */
+function clCandOk(cp,c,h){ if(!cp||!cp.linha) return false; h=h||hoje(); var f=cp.filtros||{}, lojas=f.lojas||[], prods=cp.objetivo==='promo'?[]:(f.produtos||[]), o=cp.objetivo||'repor', rg=(cp.regras||[]).filter(function(r){ return r&&r.k; }); /* Task 4: público do Criar (cp.regras) filtra antes da cesta */
+    if(cp.loja&&c.loja!==cp.loja) return false; if(lojas.length&&lojas.indexOf(c.loja)<0) return false; if(!podeLoja(c.loja)||!foneWa(c.celular)) return false;
     var rec=c.ultimaCompra?dias(c.ultimaCompra,h):999; if(f.dias&&!clTempoOk(rec,f.dias)) return false;
     if(prods.length&&!(c.cestaArr||[]).some(function(e){ return prods.indexOf(e.chave)>=0; })) return false;
     for(var iR=0;iR<rg.length;iR++) if(!avaliaRegra(c,rg[iR])) return false;
     if(o==='voltar'&&rec>90) return false; /* acima de 90 dias é a Reconquista */
+    if(rg.length&&o!=='promo'&&rec>90) return false; /* revisão: com regras também — 90+ é da Reconquista (rqToque) */
     if((o==='repor'||o==='voltar')&&!f.dias&&!rg.length) return sglPublico(c,cp.linha,o); /* com regras, o tempo sem comprar é o da frase (como f.dias) */
     if(o==='boasvindas'||o==='apresentar') return sglPublico(c,cp.linha,o);
-    return true; }); }
+    return true; }
 /* mensagem de um cliente numa campanha por linha (só os itens de cestaDaLinha) */
 function sgCampLinha(c,cp,id){ var lj=cp.loja||c.loja||'', ob=cp.objetivo||'repor', ces=cestaDaLinha(c,cp.linha,{objetivo:ob,loja:lj}), xo={};
   if(ob!=='promo'&&!campAuto(cp)) return sgCampLinhaTexto(c,cp,id,ces,lj); /* Task 4: "Prefiro escrever o texto" — o produto continua vindo só da cesta da linha */
@@ -2288,8 +2292,9 @@ function clCampCalcular(id){ var cp=CAMPS[id]; if(!cp||!S.model) return; var k=c
         var ps=podeSair(c,null,ctx); if(ps.ok) R.ok.push(c.chave); else { R.fora.push({k:c.chave,m:ps.motivo}); var g=clMotivo(ps.motivo); R.foraN[g]=(R.foraN[g]||0)+1; } }catch(e){} }
     if(R.i<cand.length){ setTimeout(passo,0); return; }
     R.pronto=true; R.t=Date.now(); S.clCamp=R; S.clCampRun=null;
-    if(abaVista()==='campanhas'&&S.campAt===id&&!document.querySelector('#modal.on')&&!emEdicao(document.activeElement)) render(); });
+    clCampRepintar(id); });
   setTimeout(passo,0); }
+function clCampRepintar(id){ if(abaVista()!=='campanhas'||S.campAt!==id) return; if(document.querySelector('#modal.on')||emEdicao(document.activeElement)){ setTimeout(function(){ clCampRepintar(id); },1500); return; } render(); } /* revisão: no fim do cálculo (editor de antes e passo 4 do Criar); espera o modal / o campo em edição */
 function clCampPrevHtml(id){ var cp=CAMPS[id], ctx='camp:'+id, R=clCampPronto(id); if(!R) return '<div id="clCampPrev"><div class="vazio">calculando…</div></div>';
   var lst=R.ok.map(function(k){ return {k:k,ok:true,m:''}; }).concat(R.fora), n=lst.length; if(!n) return '<div id="clCampPrev"><div class="vazio">Ninguém no público.</div></div>';
   S.visor=S.visor||{}; var i=((S.visor[ctx]||0)%n+n)%n, x=lst[i], c=S.model.clientes[x.k];
@@ -2443,7 +2448,7 @@ function fraseLinhaDias(r){ r=r||{}; var f=pubFaixa(r), l=LINHAS_MSG[r.linha]?r.
 /* a regra da frase de um dono ('novo', 'camp' ou 'seg_'+id): a gravada ou, se ainda não há, o padrão (só grava quando a loja mexe) */
 function pubRegra(dono){ var arr=regrasDe(dono), i=-1; arr.forEach(function(r,k){ if(i<0&&r&&r.k==='linhaDias') i=k; });
   if(i>=0) return {arr:arr,i:i,r:arr[i]}; S.pubRas=S.pubRas||{}; return {arr:arr,i:-1,r:S.pubRas[dono]||(S.pubRas[dono]=pubPadrao())}; }
-function pubEfetivas(dono){ var x=pubRegra(dono); return x.i>=0?x.arr:[x.r].concat(x.arr); }
+function pubEfetivas(dono){ if(dono==='criar'&&S.criar&&S.criar.modoPub&&S.criar.modoPub!=='frase') return crRegrasFixas(S.criar); /* revisão: campanha que já existe / público salvo = as regras como estão */ var x=pubRegra(dono); return x.i>=0?x.arr:[x.r].concat(x.arr); }
 async function pubMudar(dono,fn){ var x=pubRegra(dono); if(x.i<0){ x.arr.unshift(x.r); delete S.pubRas[dono]; } fn(x.r); await salvarRegrasDe(dono,x.arr); pubPintar(dono); }
 async function pubCampo(t){ var bx=t.closest('.pubm'), dn=bx.dataset.pdono, w=t.dataset.pub, v=String(t.value==null?'':t.value);
   if(t.dataset.pubn){ var n=v.trim()===''?'':pubNum(v.replace(',','.')); if(n===null) n=''; if(n!=='') n=Math.max(0,Math.round(n)); await pubMudar(dn,function(r){ r[t.dataset.pubn]=n; }); return; }
@@ -2451,7 +2456,7 @@ async function pubCampo(t){ var bx=t.closest('.pubm'), dn=bx.dataset.pdono, w=t.
   if(w==='modo') await pubMudar(dn,function(r){ r.modo=v==='sim'?'sim':'nao'; });
   else if(w==='linha') await pubMudar(dn,function(r){ r.linha=LINHAS_MSG[v]?v:''; }); }
 function pubPintar(dono){ [].forEach.call(document.querySelectorAll('.pubm'),function(bx){ if(bx.dataset.pdono!==dono) return; var d=document.createElement('div'); d.innerHTML=montaPublico(dono); bx.parentNode.replaceChild(d.firstChild,bx); }); csFaixasDepois(); if(dono==='criar') crPintarMsg(); /* Task 4: o exemplo da mensagem segue o público */ }
-function montaPublico(dono){ dono=String(dono||'novo'); var x=pubRegra(dono), r=x.r, a=r.a==null?'':String(r.a), b=r.b==null?'':String(r.b), outras=x.arr.filter(function(y){ return y&&y.k&&y.k!=='linhaDias'; }).length, abre=outras>0||!!(S.pubMais||{})[dono];
+function montaPublico(dono){ dono=String(dono||'novo'); if(dono==='criar'&&S.criar&&S.criar.modoPub&&S.criar.modoPub!=='frase') return crPubFixo(S.criar); /* revisão */ var x=pubRegra(dono), r=x.r, a=r.a==null?'':String(r.a), b=r.b==null?'':String(r.b), outras=x.arr.filter(function(y){ return y&&y.k&&y.k!=='linhaDias'; }).length, abre=outras>0||!!(S.pubMais||{})[dono];
   var num=function(campo,v,ph){ return '<span class="pubm-n"><button type="button" class="pubm-pm" data-pubpm="'+campo+':-1" aria-label="Menos um dia">−</button><input type="number" inputmode="numeric" min="0" class="pubm-in" data-pubn="'+campo+'" value="'+esc(v)+'" placeholder="'+ph+'" aria-label="'+(campo==='a'?'De quantos dias':'Até quantos dias')+'"><button type="button" class="pubm-pm" data-pubpm="'+campo+':1" aria-label="Mais um dia">+</button></span>'; };
   return '<div class="pubm" data-pdono="'+esc(dono)+'"><div class="pubm-frase"><span class="pubm-t">Clientes que</span>'+
     chipsSeg('pub_modo',PUB_MODOS,r.modo==='sim'?'sim':'nao',false,{id:null,attr:'data-pub="modo"',cls:'pubm-ch',rot:''})+
@@ -2463,17 +2468,19 @@ function montaPublico(dono){ dono=String(dono||'novo'); var x=pubRegra(dono), r=
 /* contagem: quem entra pelas regras e quem pode receber hoje pela porta única (podeSair 1 a 1), em lotes como sglCalcular */
 var PUBC={}, PUBR={};
 function pubBase(){ var m=S.model; if(!m||!m.lista) return []; var lj=restrito()?minhaLoja():S.loja; if(restrito()&&!lj) return []; return lj?m.lista.filter(function(c){ return c.loja===lj; }):m.lista; }
-function pubChave(dono){ var m=S.model; return [dono,JSON.stringify(pubEfetivas(dono)),restrito()?'r:'+minhaLoja():S.loja||'',hoje(),S._gv||0,pfVer(),(S.contatos||[]).length,m&&m.refData||'',m&&m.lista?m.lista.length:0].join('|'); }
+function pubChave(dono){ var m=S.model; return [dono,JSON.stringify(pubEfetivas(dono)),dono==='criar'?crChaveExtra():'',restrito()?'r:'+minhaLoja():S.loja||'',hoje(),S._gv||0,pfVer(),(S.contatos||[]).length,m&&m.refData||'',m&&m.lista?m.lista.length:0].join('|'); }
 function pubContagem(dono){ var k=pubChave(dono), c=PUBC[dono]; return c&&c.k===k&&S.model===c.m&&Date.now()-c.t<PS_VALIDADE?c.r:null; } /* revisão: uma entrada por dono (não segura modelos antigos) */
 function pubContTxt(dono){ var r=pubContagem(dono); if(r) return pubContHtml(r); pubContar(dono); return '<span class="pubm-calc">calculando…</span>'; }
 function pubContHtml(r){ if(!r.n) return 'Nenhum cliente com essa condição.';
   var mot=Object.keys(r.fora).sort(function(x,y){ return r.fora[y]-r.fora[x]; }), nf=r.n-r.ok, mt=mot.slice(0,3).map(function(x){ return esc(x)+' '+r.fora[x]; }).join(', ')+(mot.length>3?', …':'');
   return '<b>'+r.n+'</b> '+(r.n===1?'cliente':'clientes')+' · <b>'+r.ok+'</b> '+(r.ok===1?'pode':'podem')+' receber hoje · <b>'+nf+'</b> fora'+(nf&&mt?' <span class="pubm-mot">('+mt+')</span>':''); }
-function pubContar(dono){ var k=pubChave(dono); if(PUBR[dono]&&PUBR[dono].k===k) return; var m=S.model, rs=pubEfetivas(dono).filter(function(r){ return r&&r.k; }), base=pubBase(), run=PUBR[dono]={k:k}, i=0, acc={n:0,ok:0,fora:{}};
+function pubContar(dono){ var k=pubChave(dono); if(PUBR[dono]&&PUBR[dono].k===k) return; var m=S.model, rs=pubEfetivas(dono).filter(function(r){ return r&&r.k; }), base=pubBase(), run=PUBR[dono]={k:k}, i=0, acc={n:0,ok:0,fora:{}}, cr=dono==='criar'?crContaFn():null;
   var passo=function(){ if(PUBR[dono]!==run) return; if(S.model!==m){ delete PUBR[dono]; setTimeout(function(){ pubPintar(dono); },50); return; } /* a base recarregou no meio: recomeça */
     var fim=Math.min(base.length,i+120);
-    for(;i<fim;i++){ var c=base[i], dentro=true; for(var j=0;j<rs.length;j++) if(!avaliaRegra(c,rs[j])){ dentro=false; break; } if(!dentro) continue; acc.n++;
-      var ps; try{ ps=podeSair(c,null,'1a1'); }catch(e){ ps={ok:false,motivo:'erro ao conferir'}; } if(ps.ok) acc.ok++; else { var mo=ps.motivo||'fora'; acc.fora[mo]=(acc.fora[mo]||0)+1; } }
+    for(;i<fim;i++){ var c=base[i], dentro=true, ps;
+      if(cr){ try{ dentro=cr.dentro(c); }catch(e){ dentro=false; } if(!dentro) continue; acc.n++; try{ ps=cr.porta(c); }catch(e){ ps={ok:false,motivo:'erro ao conferir'}; } } /* revisão: no Criar, a conta da campanha (filtros, cesta e porta) = o que o passo 4 mostra */
+      else { for(var j=0;j<rs.length;j++) if(!avaliaRegra(c,rs[j])){ dentro=false; break; } if(!dentro) continue; acc.n++;
+      try{ ps=podeSair(c,null,'1a1'); }catch(e){ ps={ok:false,motivo:'erro ao conferir'}; } } if(ps.ok) acc.ok++; else { var mo=ps.motivo||'fora'; acc.fora[mo]=(acc.fora[mo]||0)+1; } }
     if(i<base.length){ setTimeout(passo,0); return; }
     delete PUBR[dono]; PUBC[dono]={k:k,r:acc,t:Date.now(),m:m}; if(pubChave(dono)!==k){ pubPintar(dono); return; } /* revisão: a chave mudou no meio da conta = conta de novo (nunca fica em "calculando…") */ [].forEach.call(document.querySelectorAll('.pubm'),function(bx){ if(bx.dataset.pdono!==dono) return; var ct=bx.querySelector('.pubm-cont'); if(ct) ct.innerHTML=pubContHtml(acc); }); };
   setTimeout(passo,0); }
@@ -2510,7 +2517,7 @@ function interpretarBusca(txt){ var q=' '+rgNorm(txt||'').toLowerCase()+' ', R=[
   if(tem(/whats|celular|telefone/)) R.push({k:'celular'});
   return R; }
 function regrasDe(dono){ if(dono==='criar'){ var eC=crEstado(); if(!eC.regras) eC.regras=[{k:'linhaDias',modo:'nao',linha:LINHAS_MSG[eC.linha]?eC.linha:'dia',a:21,b:31}]; return eC.regras; } /* Task 4: rascunho do passo 3 do Criar */ if(dono==='novo'){ if(!S.pubNovo) S.pubNovo=[pubPadrao()]; return S.pubNovo; } /* Task 1: rascunho do montador antes de existir o segmento */ if(dono==='camp'){ var cp=CAMPS[S.campAt]; cp.regras=cp.regras||[]; return cp.regras; } var sid=dono.slice(4); CRM.seg[sid].regras=CRM.seg[sid].regras||[]; return CRM.seg[sid].regras; }
-async function salvarRegrasDe(dono,arr){ if(dono==='criar'){ crEstado().regras=arr; return; } if(dono==='novo'){ S.pubNovo=arr; return; } if(dono==='camp'){ CAMPS[S.campAt].regras=arr; await campGravar(S.campAt,{regras:arr}); } else { var sid=dono.slice(4); CRM.seg[sid].regras=arr; await crmGravar('seg',sid,{regras:arr}); } }
+async function salvarRegrasDe(dono,arr){ if(dono==='criar'){ var eS=crEstado(); eS.regras=arr; eS.sujo=true; return; } if(dono==='novo'){ S.pubNovo=arr; return; } if(dono==='camp'){ CAMPS[S.campAt].regras=arr; await campGravar(S.campAt,{regras:arr}); } else { var sid=dono.slice(4); CRM.seg[sid].regras=arr; await crmGravar('seg',sid,{regras:arr}); } }
 async function excluirContato(id){ var r=S.contatos.filter(function(x){return x.id===id;})[0]; if(!r) return; r.excluido=true; r.pendente=true; r.excluidoEm=new Date().toISOString();
   await dbTx('contatos',function(st){ st.put(r); }); indexarContatos(); limparSugestoes(); agendarSync(300); }
 /* v5.10b: caminhos manuais ("Copiar", "Enviei") pela porta única — SAIR, revisor, oferta e as outras travas recusam; pausa pergunta */
@@ -5544,33 +5551,50 @@ function telaCriar(){ return telaCriar4(); } /* Task 4: Criar em 4 passos */
    [nome do cliente], [produto da cesta] e [assinatura] (crParaTela/crParaMarc) e a prévia mostra o texto já preenchido. Texto barrado pelo revisor não passa do passo 3. */
 var CR_OQUE=[['campanha','Campanha','Repor, trazer de volta, apresentar a linha'],['promo','Promoção ou kit','Com preço, validade e foto'],['noite','Noite de hambúrguer','Botão da loja, sai na hora'],['reconq','Reconquista','90+ dias, entrega grátis e 10%']];
 var CR_OBJ=[['repor','Hora de repor'],['voltar','Trazer de volta'],['apresentar','Apresentar a linha'],['boasvindas','Boas-vindas']];
-var CR_TK=[['nome','nome do cliente'],['itens','produto da cesta'],['atendente','assinatura'],['fav','produtos de sempre'],['loja','loja'],['comp','complemento'],['corte','corte'],['dia','dia preferido'],['tempo','tempo sem comprar'],['saudacao','saudação'],['saud','saudação'],['quem','apresentação']];
-var CR_INS=[['nome','+ nome do cliente'],['itens','+ produto da cesta'],['atendente','+ assinatura']];
-function crNovo(o){ if(S.pubRas) delete S.pubRas.criar; S.criar=Object.assign({passo:1,oque:'',linha:'',objetivo:'repor',regras:null,texto:'',escrever:false,id:''},o||{}); return S.criar; }
+var CR_TK=[['nome','nome do cliente'],['itens','produto da cesta'],['atendente','assinatura'],['fav','produtos de sempre'],['loja','loja'],['comp','complemento'],['corte','corte'],['dia','dia preferido'],['tempo','tempo sem comprar'],['saudacao','saudação'],['saud','saudação'],['quem','apresentação'],['cesta','pedido de sempre']];
+var CR_INS=[['nome','+ nome do cliente'],['itens','+ produto da cesta'],['atendente','+ nome de quem atende']]; /* revisão: a linha da assinatura já entra sozinha */
+function crNovo(o){ if(S.pubRas) delete S.pubRas.criar; CREX={k:''}; S.criar=Object.assign({passo:1,oque:'',linha:'',objetivo:'repor',regras:null,texto:'',escrever:false,id:'',modoPub:'frase',segEsc:'',sujo:false},o||{}); return S.criar; }
 function crEstado(){ return S.criar||crNovo(); }
 function crDeCamp(id){ var cp=CAMPS[id]||{}, sg=cp.seg&&CRM.seg[cp.seg], rs=cp.regras||(sg&&sg.regras)||null, auto=campAuto(cp)||cp.objetivo==='promo';
-  return {passo:4,oque:cp.objetivo==='noite_hamb'?'noite':'campanha',linha:cp.linha||'',objetivo:cp.objetivo||'repor',regras:rs?JSON.parse(JSON.stringify(rs)):null,texto:auto?'':String(cp.texto||''),escrever:!auto,id:id}; }
-function crTkLabel(k){ var x=CR_TK.filter(function(y){ return y[0]===k; })[0]; return x?x[1]:k; }
+  return {passo:4,oque:cp.objetivo==='noite_hamb'?'noite':'campanha',linha:cp.linha||'',objetivo:cp.objetivo||'repor',regras:JSON.parse(JSON.stringify(rs||[])),texto:auto?'':String(cp.texto||''),escrever:!auto,id:id,modoPub:'atual',segEsc:'',sujo:false}; } /* revisão: o público da campanha fica como está até a loja mexer */
+/* as regras do público quando não é a frase: 'atual' = as da campanha (ou do segmento ligado), 'seg' = as do público salvo escolhido */
+function crRegrasFixas(e){ var sg; if(e.modoPub==='seg'){ sg=CRM.seg[e.segEsc]; return JSON.parse(JSON.stringify((sg&&sg.regras)||[])); }
+  var cp=e.id&&CAMPS[e.id]||{}; sg=!cp.linha&&cp.seg&&CRM.seg[cp.seg]; return JSON.parse(JSON.stringify(cp.regras||(sg&&sg.regras)||[])); }
+function crChaveExtra(){ var e=S.criar; if(!e) return ''; var cp=crCp(e); return JSON.stringify([cp.linha,cp.objetivo,cp.filtros||null,cp.loja,cp.texto,cp.seg||'',e.modoPub,e.segEsc,e.id,!!cp.controle]); }
+/* a conta do passo 3 = a do passo 4: filtros e regras da campanha (clCandOk/publicoCamp), cesta da linha e a porta da campanha */
+function crContaFn(){ var e=crEstado(), cp=crCp(e), ctx=e.id?'camp:'+e.id:'camp:_novo', set=null, h=hoje();
+  if(!cp.linha){ set={}; publicoCamp(cp).forEach(function(c){ set[c.chave]=1; }); }
+  return {dentro:function(c){ if(set) return !!set[c.chave]; if(!clCandOk(cp,c,h)) return false; var ces=cestaDaLinha(c,cp.linha,{objetivo:cp.objetivo||'repor',loja:cp.loja||c.loja}); return !!ces.ok&&(cp.objetivo!=='promo'||clPromoOk(ces,cp)); },
+    porta:function(c){ return podeSair(c,crSg(c,cp),ctx,{cp:cp}); }}; }
+function crPubFixo(e){ var cp=crCp(e), sg=e.modoPub==='seg'&&CRM.seg[e.segEsc], rs=crRegrasFixas(e), lig=!cp.linha&&cp.seg&&CRM.seg[cp.seg];
+  var tit=sg?'Público "'+sg.nome+'"':'Público atual da campanha', desc=rs.length?rs.map(descRegra).join(' · '):lig?'Lista "'+lig.nome+'"':cp.linha?clObjNome(cp.objetivo)+' · '+LINHAS_MSG[cp.linha].nome:'como foi criada';
+  var fl=cp.filtros||{}; if(fl.dias) desc+=' · '+((CL_TEMPO.filter(function(x){ return x.k===fl.dias; })[0]||{t:fl.dias}).t)+' sem comprar'; if((fl.produtos||[]).length) desc+=' · '+fl.produtos.length+' produto(s) escolhido(s)';
+  return '<div class="pubm cr-pubfx" data-pdono="criar"><div class="cr-pubt"><b>'+esc(tit)+'</b><span>'+esc(desc)+'</span></div><div class="pubm-cont" aria-live="polite">'+pubContTxt('criar')+'</div><button type="button" class="pe-lk" data-crfrase="1">Montar o público pela frase</button></div>'; }
+function crTkLabel(k){ var kn=rgNorm(k).toLowerCase(), x=CR_TK.filter(function(y){ return y[0]===kn; })[0]; return x?x[1]:k; } /* revisão: {saudação} com acento também */
 /* marcador → o que a loja vê; e o caminho de volta (só os rótulos conhecidos viram marcador) */
-function crParaTela(t){ return String(t||'').replace(/\{(\w+)\}/g,function(m,k){ return '['+crTkLabel(k)+']'; }); }
-function crParaMarc(t){ return String(t||'').replace(/\{|\}/g,'').replace(/\[([^\[\]\n]{1,30})\]/g,function(m,l){ var lb=l.trim().toLowerCase(), x=CR_TK.filter(function(y){ return y[1]===lb||y[0]===lb; })[0]; return x?'{'+x[0]+'}':m; }); }
+function crParaTela(t){ return String(t||'').replace(/\{([A-Za-zÀ-ÿ_]+)\}/g,function(m,k){ return '['+crTkLabel(k)+']'; }); }
+function crParaMarc(t){ return String(t||'').replace(/\{|\}/g,'').replace(/\[([^\[\]\n]{1,30})\]/g,function(m,l){ var lb=l.trim().toLowerCase(), ln=rgNorm(lb).toLowerCase(), x=CR_TK.filter(function(y){ return y[1]===lb||y[0]===ln; })[0]; return x?'{'+x[0]+'}':m; }); }
 function crDiasLinha(l){ return l==='churrasco'?'quarta a domingo':'todos os dias'; }
 /* a campanha como vai ficar (ainda não gravada, ou a que está sendo mudada) */
 function crCp(e){ var base=e.id&&CAMPS[e.id]?CAMPS[e.id]:null, cp=Object.assign({nome:clNome(e.linha,e.objetivo),filtros:{lojas:[],dias:'',produtos:[]},promo:false,controle:false,status:'rascunho',loja:envLojaAtual()||''},base||{});
-  cp.linha=e.linha||''; cp.objetivo=e.linha?(e.objetivo||'repor'):(base&&base.objetivo)||''; cp.regras=pubEfetivas('criar'); cp.texto=e.escrever?String(e.texto||''):''; return cp; }
+  cp.linha=e.linha||''; cp.objetivo=e.linha?(e.objetivo||'repor'):(base&&base.objetivo)||''; cp.texto=e.escrever?String(e.texto||''):'';
+  if(!(e.modoPub==='atual'&&base)){ cp.regras=pubEfetivas('criar'); if(e.modoPub==='seg') cp.seg=e.segEsc; else if(base) cp.seg=''; } /* 'atual': regras e segmento da campanha como estão */
+  return cp; }
 function crSg(c,cp){ if(cp.linha) return sgCampLinha(c,cp,'_novo');
   if(campAuto(cp)){ var fc=focoDasRegras(c,cp.regras); return fc?sugFoco(c,fc,'produto'):sugestoes(c); }
   var r=sgTextoLoja(c,cp.texto,'camp:_novo',{sit:'campanha',comp:cp.comp,regras:cp.regras,promo:!!cp.promo}); r.campanha='camp:_novo'; return r; }
 /* exemplos: os primeiros clientes do público (na loja da tela) que têm o que receber */
-function crExemplos(cp,n){ var rs=(cp.regras||[]).filter(function(r){ return r&&r.k; }), out=[];
-  pubBase().some(function(c){ if(!foneWa(c.celular)||optout(c)) return false; if(cp.loja&&c.loja!==cp.loja) return false; for(var j=0;j<rs.length;j++) if(!avaliaRegra(c,rs[j])) return false;
-    if(cp.linha){ var ces; try{ ces=cestaDaLinha(c,cp.linha,{objetivo:cp.objetivo||'repor',loja:cp.loja||c.loja}); }catch(x){ return false; } if(!ces.ok) return false; }
+var CREX={k:''};
+function crExemplos(cp,n){ var k=JSON.stringify([cp.linha,cp.objetivo,cp.loja,cp.regras||null,cp.seg||'',cp.filtros||null,n,S.loja||'',S._gv||0,pfVer()]); if(CREX.k===k&&CREX.m===S.model) return CREX.r.slice(); /* revisão: uma vez por mudança (prévia e revisor usam o mesmo) */
+  var out=[], h=hoje(), set=null; if(!cp.linha){ set={}; publicoCamp(cp).forEach(function(c){ set[c.chave]=1; }); }
+  pubBase().some(function(c){ if(optout(c)) return false; if(set){ if(!set[c.chave]||!foneWa(c.celular)) return false; }
+    else { if(!clCandOk(cp,c,h)) return false; var ces; try{ ces=cestaDaLinha(c,cp.linha,{objetivo:cp.objetivo||'repor',loja:cp.loja||c.loja}); }catch(x){ return false; } if(!ces.ok) return false; }
     out.push(c); return out.length>=n; });
-  return out; }
+  CREX={k:k,m:S.model,r:out}; return out.slice(); }
 /* o revisor no texto escrito: as mesmas regras de revisarMsg, em até 5 clientes do público, mais campo sem preencher */
-function crRevisao(e){ if(!e.escrever) return []; var t=String(e.texto||'').trim(); if(!t) return ['escreva o texto ou volte para a mensagem automática'];
-  var out=[], add=function(v){ if(out.indexOf(v)<0) out.push(v); }, cr=/\[[^\]\n]*\]/.exec(t); if(cr) add('campo sem preencher: '+cr[0]);
-  var cp=crCp(e); crExemplos(cp,5).forEach(function(c){ var sg; try{ sg=crSg(c,cp); }catch(x){ add('revisor não conseguiu conferir'); return; } if(!sg||!sg.mensagem) return;
+function crRevisao(e,ex){ if(!e.escrever) return []; var t=String(e.texto||'').trim(); if(!t) return ['escreva o texto ou volte para a mensagem automática'];
+  var out=[], add=function(v){ if(out.indexOf(v)<0) out.push(v); }, cr=/\[[^\]\n]*\]/.exec(t); if(cr) add('campo sem preencher: '+cr[0]+' — tire os colchetes [ ] ou use os botões');
+  var cp=crCp(e); (ex||crExemplos(cp,5)).forEach(function(c){ var sg; try{ sg=crSg(c,cp); }catch(x){ add('revisor não conseguiu conferir'); return; } if(!sg||!sg.mensagem) return;
     var tf=textoFinal(sg.mensagem,sg); revisarMsg(tf,c,sg).forEach(add); if(/[{}]|\[[^\]\n]*\]/.test(tf)) add('campo sem preencher'); });
   return out; }
 function crPassos(e){ var p=e.passo||1;
@@ -5578,8 +5602,8 @@ function crPassos(e){ var p=e.passo||1;
 function crEscolhido(e){ var it=[], oq=CR_OQUE.filter(function(x){ return x[0]===e.oque; })[0];
   if(oq) it.push(oq[1]+(e.oque==='campanha'&&e.passo>=3&&e.linha?' · '+clObjNome(e.objetivo):''));
   if(LINHAS_MSG[e.linha]) it.push(LINHAS_MSG[e.linha].nome+' · '+crDiasLinha(e.linha));
-  if(!it.length) return '';
-  return '<div class="card cr-esc"><small>Escolhido</small><div class="cr-escl">'+it.map(function(x){ return '<span class="cr-tag">'+esc(x)+'</span>'; }).join('')+'<button type="button" class="pe-lk" data-crmudar="1">Mudar</button></div></div>'; }
+  if(!it.length) return ''; var dsc=e.id&&CAMPS[e.id]&&CAMPS[e.id].desculpas; /* revisão: campanha de desculpas não muda público nem texto aqui */
+  return '<div class="card cr-esc"><small>Escolhido</small><div class="cr-escl">'+it.map(function(x){ return '<span class="cr-tag">'+esc(x)+'</span>'; }).join('')+(dsc?'':'<button type="button" class="pe-lk" data-crmudar="1">Mudar</button>')+'</div></div>'; }
 function crMinhas(){ var todos=Object.keys(CAMPS).filter(function(id){ return !!CAMPS[id]&&podeLoja(CAMPS[id].loja); }).sort(function(a,b){ return (CAMPS[a].criadaEm||'')<(CAMPS[b].criadaEm||'')?1:-1; }), kf=kfiltro('camp');
   if(!todos.length) return ''; var ids=todos.filter(function(id){ return !kf||(CAMPS[id].status||'rascunho')===kf; }), cnt=function(s){ return todos.filter(function(id){ return (CAMPS[id].status||'rascunho')===s; }).length; };
   return '<section class="card cr-min"><header><h3>Minhas campanhas</h3><span class="cnt">'+num(todos.length)+'</span></header><div class="kbar cr-kb">'+kbtn('camp','','Todas',num(todos.length),cnt('ativa')+' ativas')+kbtn('camp','ativa','Ativas',num(cnt('ativa')),'enviando','ok')+kbtn('camp','rascunho','Rascunhos',num(cnt('rascunho')),'para conferir','warn')+kbtn('camp','encerrada','Encerradas',num(cnt('encerrada')),'finalizadas')+'</div>'+
@@ -5588,10 +5612,10 @@ function crPasso1(){ return '<h2 class="cr-h">1 · O que você quer criar?</h2><
     '<div class="pe-tab"><span>Tela de antes, com todas as funções:</span><button type="button" class="pe-lk" data-crant="campanhas">Campanhas (prontas para hoje, montar campanha, promoções pelo perfil, campanha de texto)</button></div>'; }
 function crPasso2(e){ return crEscolhido(e)+'<h2 class="cr-h">2 · Linha</h2><div class="aviso cr-av">Churrasco: quarta a domingo. Dia a dia e hambúrguer: todos os dias.</div><div class="cl-lns cr-lns">'+LINHAS_ORD.map(function(l){ var lb=linhaLiberada(l), L=LINHAS_MSG[l];
     return '<button type="button" class="cl-ln'+(e.linha===l?' on':'')+'" data-crlinha="'+l+'"><span class="cl-li">'+L.ico+'</span><b class="cl-lt">'+esc(L.nome)+'</b><small>'+esc(crDiasLinha(l))+(lb.ok?'':' · hoje não sai, volta na '+esc(lb.volta))+'</small></button>'; }).join('')+'</div><div class="cr-nav"><button type="button" class="btn sec" data-crpasso="1">Voltar</button></div>'; }
-function crPrevHtml(e){ var cp=crCp(e), ex=crExemplos(cp,1)[0], sg=null; if(ex){ try{ sg=crSg(ex,cp); }catch(x){ sg=null; } }
+function crPrevHtml(e){ var cp=crCp(e), exs=crExemplos(cp,5), ex=exs[0], sg=null; if(ex){ try{ sg=crSg(ex,cp); }catch(x){ sg=null; } }
   var h=sg&&sg.mensagem?'<div class="cr-bal" id="crPrev">'+esc(textoFinal(sg.mensagem,sg))+'</div><small class="nota cr-pn">Exemplo para '+esc(primeiroNome(ex.nome))+': cada cliente recebe com o nome e o produto dele.</small>':
     '<div class="vazio cr-pn">'+(ex?'Sem mensagem para '+esc(primeiroNome(ex.nome))+(sg&&sg.semTema?' ('+esc(sg.semTema)+')':''):'Ninguém neste público para mostrar o exemplo.')+'</div>';
-  if(e.escrever){ var rv=crRevisao(e); h+=rv.length?'<div class="cr-rv no" role="alert">Revisor: '+esc(rv.join(' · '))+'. Corrija o texto para continuar.</div>':'<div class="cr-rv ok">Revisor: ok</div>'; }
+  if(e.escrever){ var rv=crRevisao(e,exs); h+=rv.length?'<div class="cr-rv no" role="alert">Revisor: '+esc(rv.join(' · '))+'. Corrija o texto para continuar.</div>':'<div class="cr-rv ok">Revisor: ok</div>'; }
   return h; }
 function crMsgHtml(e){ var L=LINHAS_MSG[e.linha];
   if(!e.escrever) return '<h3>A mensagem é montada sozinha</h3><p class="nota">Cada cliente recebe o produto '+(L?'de '+esc(L.nome.toLowerCase())+' ':'')+'que ele compra e que está na hora, na voz da equipe. A loja não precisa escrever nada.</p><div id="crPrevBox">'+crPrevHtml(e)+'</div>'+
@@ -5624,7 +5648,8 @@ function crPasso4(e){
     '<button type="button" class="ico txt perigo" id="campDel">Apagar</button></div>'+
     '<div class="cr-4s"><span>'+(cp.regras&&cp.regras.length?esc(cp.regras.map(descRegra).join(' · ')):cp.seg&&CRM.seg[cp.seg]?esc(CRM.seg[cp.seg].nome):'Público da campanha')+'</span><span>'+(txt?'Texto escrito pela loja':'Mensagem montada sozinha')+'</span>'+
       (cp.desculpas?'':'<button type="button" class="pe-lk" data-crpasso="3">Mudar público ou texto</button>')+'<button type="button" class="pe-lk" data-crnovo="1">Criar outra</button></div>';
-  return crEscolhido(e)+cab+telaEnvio(ctx,{titulo:'Clientes e a mensagem de cada um',sub:(L?L.nome+' · '+clObjNome(cp.objetivo):cp.nome),ordem:[['recencia','Mais dias sem comprar'],['nome','Nome'],['total','Maior gasto']],chave:clCampChave(id)+'|'+(envLojaAtual()||''),itens:function(){ return itensCtx(ctx); }})+
+  var calc=!!cp.linha&&!cp.desculpas&&!clCampPronto(id); if(calc) clCampCalcular(id); /* revisão: o público da campanha por linha é calculado em lotes; repinta no fim (clCampRepintar) */
+  return crEscolhido(e)+cab+(calc?'<div class="env" data-envctx="'+esc(ctx)+'"><div class="vazio env-vz env-calc" role="status">Calculando quem pode receber hoje…</div></div>':telaEnvio(ctx,{titulo:'Clientes e a mensagem de cada um',sub:(L?L.nome+' · '+clObjNome(cp.objetivo):cp.nome),ordem:[['recencia','Mais dias sem comprar'],['nome','Nome'],['total','Maior gasto']],chave:clCampChave(id)+'|'+(envLojaAtual()||''),itens:function(){ return itensCtx(ctx); }}))+
     '<div class="pe-tab"><span>Mais detalhes:</span><button type="button" class="pe-lk" data-crcompleta="1">Tela completa da campanha (resultado, público e opções de antes)</button></div>'; }
 function crPromo(){ return '<div class="cr">'+crPassos({passo:1})+crEscolhido({oque:'promo',passo:1})+'<p class="nota">A promoção tem linha, público, validade, legendas e foto no editor. Para enviar, use "Abrir e enviar".</p>'+telaKits()+'</div>'; }
 function telaCriar4(){ var e=crEstado();
@@ -5633,19 +5658,22 @@ function telaCriar4(){ var e=crEstado();
   if(S.campAt&&CAMPS[S.campAt]&&podeLoja(CAMPS[S.campAt].loja)&&e.id!==S.campAt) e=crNovo(crDeCamp(S.campAt));
   if(e.passo>=4&&e.oque!=='reconq'&&!(e.id&&CAMPS[e.id]&&podeLoja(CAMPS[e.id].loja))){ e=crNovo(); S.campAt=null; }
   if(e.passo>=4&&e.id) S.campAt=e.id;
+  if(e.passo<4&&e.id&&CAMPS[e.id]&&CAMPS[e.id].desculpas) e.passo=4; /* revisão: desculpas não volta para os passos */
   if(e.oque!=='campanha'&&e.passo>1&&e.passo<4) e.passo=1;
   if(e.passo===3&&!e.linha&&!e.id) e.passo=2;
   return '<div class="cr">'+crPassos(e)+(e.passo===4?crPasso4(e):e.passo===3?crPasso3(e):e.passo===2?crPasso2(e):crPasso1())+'</div>'; }
 /* passo 3 → 4: grava (ou cria) a campanha com linha, objetivo, regras e texto; texto barrado não passa */
 async function crConferir(){ var e=crEstado(), ta=$('#crTexto'); if(ta) e.texto=crParaMarc(ta.value);
   if(e.escrever){ var rv=crRevisao(e); if(rv.length){ crPintarMsg(); toast('O revisor barrou o texto: '+rv[0]+'.','erro'); return; } }
-  var rs=JSON.parse(JSON.stringify(pubEfetivas('criar'))), dados={regras:rs,texto:e.escrever?e.texto:''};
+  var rs=JSON.parse(JSON.stringify(pubEfetivas('criar'))), dados={texto:e.escrever?e.texto:''}, existe=!!(e.id&&CAMPS[e.id]);
+  if(!existe||e.modoPub!=='atual'){ dados.regras=rs; if(e.modoPub==='seg') dados.seg=e.segEsc; else if(existe&&CAMPS[e.id].seg) dados.seg=''; } /* revisão: público só muda se a loja mexeu na frase ou escolheu um público salvo */
   if(e.linha){ dados.linha=e.linha; dados.objetivo=e.objetivo||'repor'; }
   if(e.id&&CAMPS[e.id]){ Object.assign(CAMPS[e.id],dados); await campGravar(e.id,dados); }
   else { var o=Object.assign({nome:clNome(e.linha,e.objetivo),filtros:{lojas:[],dias:'',produtos:[]},controle:false,promo:false},dados), lj=envLojaAtual(); if(lj) o.loja=lj; var id=await novaCampanha(o); if(!id) return; e.id=id; }
-  if(S.pubRas) delete S.pubRas.criar; e.regras=rs; e.passo=4; S.campAt=e.id; ENVC['camp:'+e.id]=null; window.scrollTo(0,0); render(); }
+  if(S.pubRas) delete S.pubRas.criar; if(dados.regras){ e.regras=rs; e.modoPub='atual'; e.segEsc=''; e.sujo=false; } e.passo=4; S.campAt=e.id; ENVC['camp:'+e.id]=null; window.scrollTo(0,0); render(); }
 /* Noite de hambúrguer: a campanha da linha Hambúrguer de hoje (uma por loja e por dia) e direto para o envio */
 async function crNoite(){ var lj=envLojaAtual()||'', hj=hoje();
+  if(!lj){ lj=await escolherLoja('Para qual loja é esta Noite de hambúrguer?',false,''); if(!lj||lj==='cada') return; } /* revisão: em "Todas as lojas", a loja escolhida — e a campanha dela de hoje é reaproveitada */
   var id=Object.keys(CAMPS).filter(function(k){ var c=CAMPS[k]; return c&&c.objetivo==='noite_hamb'&&c.linha==='hamb'&&(c.loja||'')===lj&&String(c.criadaEm||'').slice(0,10)===hj&&c.status!=='encerrada'&&podeLoja(c.loja); })[0];
   if(!id){ var o={nome:'Noite de hambúrguer · '+dBR(hj).slice(0,5),linha:'hamb',objetivo:'noite_hamb',filtros:{lojas:[],dias:'',produtos:[]},texto:'',controle:false,promo:false}; if(lj) o.loja=lj; id=await novaCampanha(o); if(!id) return; }
   crNovo({passo:4,oque:'noite',linha:'hamb',objetivo:'noite_hamb',id:id}); S.campAt=id; window.scrollTo(0,0); render(); }
@@ -5662,7 +5690,8 @@ async function crClique(t){ var b, e=crEstado();
   if((b=t.closest('[data-crpasso]'))){ e.passo=+b.dataset.crpasso||1; if(e.passo<4&&(!e.oque||(e.oque==='noite'&&e.id))) e.oque='campanha'; /* Noite: mudar o público/texto da mesma campanha */ window.scrollTo(0,0); render(); return true; }
   if((b=t.closest('[data-crmudar]'))){ if(S.criarSec==='kits'){ S.criarSec='campanhas'; crNovo(); } else if(e.oque==='campanha'&&e.passo>2) e.passo=2; else { crNovo(); S.campAt=null; } render(); return true; }
   if((b=t.closest('[data-crnovo]'))){ crNovo(); S.campAt=null; render(); return true; }
-  if((b=t.closest('[data-crseg]'))){ var sg=CRM.seg[b.dataset.crseg]; if(!sg) return true; e.regras=JSON.parse(JSON.stringify(sg.regras||[])); if(S.pubRas) delete S.pubRas.criar; render(); toast('Público "'+sg.nome+'" no lugar da frase.','ok'); return true; }
+  if((b=t.closest('[data-crseg]'))){ var sg=CRM.seg[b.dataset.crseg]; if(!sg) return true; e.modoPub='seg'; e.segEsc=b.dataset.crseg; e.sujo=true; if(S.pubRas) delete S.pubRas.criar; render(); toast('Público "'+sg.nome+'" no lugar da frase.','ok'); return true; }
+  if((b=t.closest('[data-crfrase]'))){ e.regras=crRegrasFixas(e); e.modoPub='frase'; e.segEsc=''; e.sujo=true; if(S.pubRas) delete S.pubRas.criar; render(); return true; }
   if((b=t.closest('[data-crescrever]'))){ var ta=$('#crTexto'); if(ta) e.texto=crParaMarc(ta.value); e.escrever=b.dataset.crescrever==='1'; if(!e.escrever) e.texto=''; var mx=document.getElementById('crMsg'); if(mx){ mx.innerHTML=crMsgHtml(e); var t2=$('#crTexto'); if(t2) t2.focus(); } else render(); return true; }
   if((b=t.closest('[data-crins]'))){ crInserir(b.dataset.crins); return true; }
   if((b=t.closest('[data-crconf]'))){ if(b.disabled) return true; b.disabled=true; try{ await crConferir(); } finally{ b.disabled=false; } return true; }
@@ -6314,7 +6343,7 @@ function bind(){
         if(!mrk) Object.keys(SPa.mapa).forEach(function(k){ delete sxa.itens[k]; }); else SPa.podem.forEach(function(y){ if(!sxa.itens[y.c.chave]) sxa.itens[y.c.chave]={prod:y.prod||'',modo:y.modo||''}; });
         envPintar(ecx); return; }
       if((b=t.closest('[data-envcli]'))&&!t.closest('input,button,a,label,[contenteditable]')){ S.envSel[ecx]=b.dataset.envcli; S.envFolha[ecx]=true; envPintar(ecx); return; } }
-    if(t.closest&&t.closest('[data-crque],[data-crlinha],[data-crobj],[data-crpasso],[data-crmudar],[data-crnovo],[data-crseg],[data-crescrever],[data-crins],[data-crconf],[data-crant],[data-crcompleta]')&&await crClique(t)) return; /* Task 4: Criar em 4 passos */
+    if(t.closest&&t.closest('[data-crque],[data-crlinha],[data-crobj],[data-crpasso],[data-crmudar],[data-crnovo],[data-crseg],[data-crescrever],[data-crins],[data-crconf],[data-crant],[data-crcompleta],[data-crfrase]')&&await crClique(t)) return; /* Task 4: Criar em 4 passos */
     if(t.id==='lgSair'){ sairLogin(); return; }
     if(t.id==='nuCriar'){ if(!ehAdm()) return; var nn=$('#nuNome').value, ns=$('#nuSenha').value, np=$('#nuPapel').value; if(np==='adm'&&!confirm('Criar "'+String(nn||'').trim()+'" como administrador (todas as lojas)?')) return; try{ var cu=await criarUsuario(nn,ns); await gravarUsuario(cu,np==='adm'?'adm':'loja',np==='adm'?'':np); $('#nuNome').value=''; $('#nuSenha').value=''; render(); toast('Usuário "'+cu+'" criado · '+papelTxt(PERM.us[chaveUsuario(cu)])+'.','ok'); }catch(x){ toast(x.message,'erro'); } return; }
     if(t.id==='admCriar'){ if(temAdm()) return; var an=String($('#admNome').value||'').trim().toLowerCase(), as=$('#admSenha').value; if(!an||chaveUsuario(an)==='caixa'){ toast('Use um nome só seu (o "caixa" é usado pelas lojas).','erro'); return; }
