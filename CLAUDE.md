@@ -14,7 +14,7 @@ Caixa diário e controle de PIX das lojas do açougue Rei do Gado (Bingen, Corr�
 ## Arquitetura
 - Sem build. Firebase compat 10.12.5 (auth + **Realtime Database**), Chart.js 4.4.0.
 - Firebase projeto `motoboy-ddefa` (o mesmo do RH e do Compras). Caixa grava em `caixa/…`; a cesta grava em `cesta_rei_do_gado/…` via REST (sem SDK).
-- A cesta **não publica mais nada para o CRM antigo** (desde a v4, de 14/11/2026). Os nós `crm`, `crm_tel`, `crm_meta` e `crm_hash` são legado: a versão nova os arquiva **sozinha** em `arquivo_crm_antigo/AAAA-MM-DD_HHhMM` (40 s após abrir e a cada 20 min) e só depois os apaga, porque abas antigas não recarregadas ainda gravam neles. Em Ajustes há "Conferir agora". O computador informa a versão (`versao:'5.12.0'`) em `computadores`.
+- A cesta **não publica mais nada para o CRM antigo** (desde a v4, de 14/11/2026). Os nós `crm`, `crm_tel`, `crm_meta` e `crm_hash` são legado: a versão nova os arquiva **sozinha** em `arquivo_crm_antigo/AAAA-MM-DD_HHhMM` (40 s após abrir e a cada 20 min) e só depois os apaga, porque abas antigas não recarregadas ainda gravam neles. Em Ajustes há "Conferir agora". O computador informa a versão (`versao:'5.12.1'`) em `computadores`.
 - Nós da cesta: `imports_meta`, `imports_linhas`, `imports_cli`, `vinculos`, `config` (inclui `regrasContato`, `metaDiaria`, `metaCadastro` e `mesclas`), `contatos`, `contatos_ult`, `hist`, `seg`, `camp`, `lemb`, `kit_img`, `computadores`, `rev`. O teste usa `cesta_rei_do_gado/teste/…`.
 - Única fonte de dados: PDF "Relatório de Produtos Vendidos por Cliente/Vendedor" (Alterdata), importado pelas lojas. Extrato de Produtos e Curva ABC não são mais usados.
 - **Conexão com a Uazapi (v4.2):** canal ao vivo `GET /sse?token=…&events=messages,connection` por loja (`rtLigar`); com ele aberto a leitura por varredura cai de 45 s para 3 min. Vigia a cada 2 min (`checarNumeros` → `vigiarConexao`): aviso vermelho no topo, motivo (`lastDisconnectReason`), `POST /instance/reset` sozinho (no máx. 1 a cada 10 min, só se ainda logado) e botão Reconectar com QR code/código (`POST /instance/connect`). Quedas vão para `computadores/{pc}/quedas`.
@@ -225,6 +225,15 @@ Valem para Hoje, Sugestões, Recompra, Reconquista, Campanhas (inclusive Boas-vi
     - Os "LOJA CONSUMO"/"MANIPULADOR"/"…LOJA" já eram internos (`RE_INTERNO`) e nunca entram como cliente.
     - "MARCELO" (o dono) não foi pausado pelo nome, porque há 14 clientes só "MARCELO" e a pausa é por nome. Bianca Amador não aparece no cadastro.
     - Envios 1 a 1 de 27–28/11: conferido que todo envio contado em `fila_cont` tem registro em `contatos` (nada a reconstruir).
+
+- **v5.12.1 (29/11/2026) — não recebe mensagens, automático pelo nome (pedido do Marcelo):** `naoRecebeAuto(c)` entra em `pausaDe` (a pausa que todas as travas usam: `podeSair`, `elegivel`, fila). Um cliente fica pausado quando o nome tem:
+  - tio/tia, irmão, "irmã" só no fim do nome (Irma é nome próprio), cunhado, sogro, pai, mãe ou parente;
+  - churrasqueiro;
+  - restaurante ou Duettos;
+  - Fini;
+  - loja.
+
+  "Retomar" na ficha grava `recebe:true` no vínculo e vence a regra; uma pausa manual depois não apaga esse Retomar. Há cache por cliente (`S._gv` + `S.vincVer`). Nos nomes reais, a regra pega exatamente os 19 que o Marcelo pediu, sem nenhum falso positivo. Pausas manuais de 29/11 também entraram: Bianca Marcelo, Tatiane Parente, Leandro (Ary) e Luciano (Ary). O Marcelo (cliente) = "MARCELO LOJA CONSUMO", já interno. Teste `naorecebetest.js`. Nos testes `v510test`/`v510btest`, o cliente fictício "CHURRASQUEIRO" virou "CHURRASCOFAN", porque agora seria pausado.
 
 ## O que o Rei do Gado faz (regra do Marcelo, 20/11/2026 — nunca inventar)
 O Rei do Gado não é genérico. **Nenhuma mensagem, pergunta, sugestão ou texto de exemplo pode oferecer preparo, serviço, produto ou condição que o Marcelo não tenha dito que a loja faz.** Na dúvida, perguntar ao Marcelo antes; não completar com "o que açougue costuma fazer".
