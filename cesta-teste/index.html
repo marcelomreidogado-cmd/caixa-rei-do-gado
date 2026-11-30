@@ -3367,6 +3367,7 @@ async function loteUazapi(lista,fnSug,lojaF,ctxL,optL){ optL=optL||{}; var AUTO=
     if(jaHoje[lT]==null){ try{ jaHoje[lT]=optL.seco?0:await enviadosHoje(lT); }catch(e){ if(base.every(function(c){ return c.loja!==lT||semTL[c.chave]||diaDe(c)!==hoje(); })){ capL[lsT[iT]]=0; continue; } avT('Não consegui conferir o limite do dia na nuvem. Tente de novo.','erro'); return {n:0,erro:'não consegui conferir o limite do dia',tentar:true}; } }
     capL[lsT[iT]]=Math.max(0,tetoDia(lT)-jaHoje[lT]-naFila); }
   var foraTeto=0, usoL={}; base=base.filter(function(c){ if(semTL[c.chave]) return true; var kU=c.loja+'|'+diaDe(c); usoL[kU]=(usoL[kU]||0)+1; if(usoL[kU]>(capL[kU]||0)){ foraTeto++; return false; } return true; }); /* limite contado pelo dia em que cada mensagem sai */
+  if(optL.max>0&&base.length>optL.max) base=base.slice(0,optL.max); /* envio automático com amostra: só os N primeiros que passaram na porta, no revisor e no limite */
   var tetoTxt=lsT.map(function(k){ return tetoDia(k.split('|')[0],k.split('|')[1]); }).filter(function(v,i,a){ return a.indexOf(v)===i; }).join('/');
   if(!base.length){ avT('Limite de '+tetoTxt+' mensagens por dia por WhatsApp de loja já atingido (contando as que estão na fila). Para proteger o número da loja, o resto fica para outro dia.','erro'); return {n:0,barrados:barradas.length,motivosB:resumoB,fora:resumoT,foraTeto:foraTeto}; }
   var alvo=base.slice(0,FM.FILA_MAX), porLoja={}; alvo.forEach(function(c){ porLoja[c.loja]=(porLoja[c.loja]||0)+1; });
@@ -3456,7 +3457,8 @@ var ST_FILA={cancelando:'Cancelando',aguardando:'Aguardando',enviando:'Enviando'
 var AE={rodando:false,st:{},porque:{},aviso:{},ult:{},filaEm:0,seco:false}, AE_DIAS=[2,3,4,5,6], AE_ULTIMA_H=17, AE_LIMITE_H=18, AE_VENCE_MS=10*60e3, AE_HB_MS=2*60e3, AE_FATIA_MS=300, AE_OBJ={posvenda:1,repor:1,voltar:1,apresentar:1,boasvindas:1};
 function aeCfg(){ var a=(S.cfg&&S.cfg.autoEnvio)||{}, d=/^\d{4}-\d{2}-\d{2}$/, mo=parseFloat(a.monta), sa=parseFloat(a.sai);
   mo=mo>=JANELA.ini&&mo<AE_ULTIMA_H?mo:9; sa=sa>mo&&sa<AE_LIMITE_H?sa:mo+1;
-  return {lojas:a.lojas||{},inicio:d.test(a.inicio||'')?a.inicio:'',fim:d.test(a.fim||'')?a.fim:'',linha:'dia',monta:mo,sai:sa}; }
+  var mx=parseInt(a.max,10); mx=mx>0?Math.min(mx,TETO_FIXO):0; /* Marcelo 30/11: amostra por loja (0 = sem amostra, só o limite do dia) */
+  return {lojas:(mx&&a.ativas)||a.lojas||{},inicio:d.test(a.inicio||'')?a.inicio:'',fim:d.test(a.fim||'')?a.fim:'',linha:'dia',monta:mo,sai:sa,max:mx}; }
 /* ligado para a loja, dentro do período e num dia de terça a sábado (domingo e segunda nunca) */
 function aeAtivaHoje(l,dia){ var c=aeCfg(); dia=dia||hoje(); return !!c.lojas[l]&&!!c.inicio&&!!c.fim&&dia>=c.inicio&&dia<=c.fim&&AE_DIAS.indexOf(dataLocal(dia).getDay())>=0; }
 function aeHoraMs(dia,h){ var d=dataLocal(dia); d.setHours(Math.floor(h),Math.round((h%1)*60),0,0); return d.getTime(); }
@@ -3515,16 +3517,19 @@ function aeLista(P,l,dia){ var m=S.model, out=[], vis={}; dia=dia||hoje();
       if(x.objetivo==='posvenda'){ var g=null; try{ g=comSel('',function(){ return sgPronta(c,'pronta:posvenda'); }); }catch(e){ g=null; } var lp=(g&&g.linhasPv)||[]; if(!(lp.length===1&&lp[0]==='dia')) return; }
       vis[k]=1; out.push({c:c,ctx:x.ctx}); }); });
   return out; }
+/* Marcelo 30/11 (amostra): intercala os cartões (1 de cada tipo por vez), mantendo a ordem de cada cartão, para a amostra pegar todos os tipos de mensagem */
+function aeMistura(lista){ var g={}, ord=[]; lista.forEach(function(x){ if(!g[x.ctx]){ g[x.ctx]=[]; ord.push(x.ctx); } g[x.ctx].push(x); }); var out=[], i=0, tem=true; while(tem){ tem=false; ord.forEach(function(k){ if(i<g[k].length){ out.push(g[k][i]); tem=true; } }); i++; } return out; }
 /* a mensagem automática: a do cartão (sem a linha da tela), nunca promoção, desculpas nem passe livre (revisão M5) */
 function aeSg(c,ctx){ return Object.assign({},comSel('',function(){ return sgPronta(c,ctx); }),{semTrava:false,promo:false,desculpas:false}); }
 async function aeMontar(l,dia){ var tv=await aeTravar(l,dia); if(!tv) return false; var path='auto_envio/'+l+'/'+dia, fim, r, hbT=null;
   hbT=setInterval(function(){ fb('PATCH',path,{hb:{'.sv':'timestamp'}}).catch(function(){}); },AE_HB_MS); /* revisão I1: batimento da trava */
   try{ var P=await aeCartoes(l), cE=FM.carregadaEm; await carregarFila(); if(FM.carregadaEm===cE) throw new Error('não consegui ler a fila');
-    var lista=aeLista(P,l,dia), q=aeQuando(dia,new Date());
+    var lista=aeLista(P,l,dia), q=aeQuando(dia,new Date()), mxA=aeCfg().max, restoA=0;
+    if(mxA){ var fdA=(FM.feita||{})[l]||{}, feitosA=Object.keys(fdA).filter(function(k){ var x=fdA[k]; return x&&x.auto===dia; }).length; restoA=Math.max(0,mxA-aeNaFila(l,dia)-feitosA); lista=restoA?aeMistura(lista):[]; } /* amostra: quem já entrou hoje (montagem retomada) conta */
     if(!q) fim={st:'fora',n:0,motivo:'depois das '+AE_ULTIMA_H+'h'};
     else if(!lista.length) fim={st:'pronto',n:0,cand:0,quando:q};
     else { var ctxDe={}; lista.forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
-      r=await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',ctxDe:function(c){ return ctxDe[c.chave]; },
+      r=await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',max:restoA,ctxDe:function(c){ return ctxDe[c.chave]; },
         antes:async function(){ try{ var at=await fb('GET',path); return !!(at&&at.pc===tv.pc&&at.st==='montando'); }catch(e){ return false; } }})||{};
       if(r.perdeu){ clearInterval(hbT); AE.st[l]=null; return false; }
       if(r.tentar) throw new Error(r.erro||'tentar de novo');
@@ -3539,8 +3544,8 @@ async function aeMontar(l,dia){ var tv=await aeTravar(l,dia); if(!tv) return fal
   if(fim.n) toast('Envio automático (Dia a dia) da loja '+tituloProd(l)+': '+fim.n+' mensagem(ns) na fila, saindo agora no ritmo da loja. Para tirar alguém: Acompanhar → Fila.','ok');
   return true; }
 /* simulação só leitura (teste com os dados reais): o mesmo cálculo e a mesma porta, sem trava, sem fila e sem gravar nada */
-async function aeSimular(l,dia){ var t0=Date.now(), P=await aeCartoes(l), t1=Date.now(), lista=aeLista(P,l,dia||hoje()), ctxDe={}; lista.forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
-  var r=await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia||hoje(),seco:true,quando:'',ctxDe:function(c){ return ctxDe[c.chave]; }})||{};
+async function aeSimular(l,dia){ var t0=Date.now(), P=await aeCartoes(l), t1=Date.now(), lista=aeLista(P,l,dia||hoje()), ctxDe={}, mxA=aeCfg().max; if(mxA) lista=aeMistura(lista); lista.forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
+  var r=await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia||hoje(),seco:true,quando:'',max:mxA,ctxDe:function(c){ return ctxDe[c.chave]; }})||{};
   r.msCartoes=t1-t0; r.msTotal=Date.now()-t0; r.cand=lista.length; return r; }
 async function aeLerStatus(l,dia){ var s=AE.st[l]; if(s&&s.dia===dia&&s.v&&s.v.st!=='montando'&&Date.now()-(s.t||0)<55e3) return; try{ var v=await fb('GET','auto_envio/'+l+'/'+dia); AE.st[l]={dia:dia,v:v||null,t:Date.now()}; }catch(e){} }
 /* relógio: a cada minuto (e ao abrir). Lê a situação de hoje de cada loja ligada (para a faixa) e monta onde este computador é o que envia */
@@ -3570,7 +3575,7 @@ function aeBanner(){ var dia=hoje(), L=envLojaAtual(), ls=LOJAS_ENVIO.filter(fun
       if(!v.n) t='nenhum cliente de dia a dia pronto hoje'+(v.fora?' ('+v.fora+')':'')+'.';
       else { var nf=aeNaFila(l,dia), ns=aeContaFeita(l,dia,'enviado'), nc=aeContaFeita(l,dia,'cancelado'); t=v.n+' montada'+(v.n===1?'':'s')+(hq?' às '+hq:'')+', saindo pela fila: '+ns+' saíram, '+nf+' na fila'+(nc?', '+nc+' tirada'+(nc===1?'':'s')+' pela loja':'')+'.'+(nf?' Para tirar alguém que não deve receber: Acompanhar → Fila.':''); lk=nf>0; } }
     if(travado(l)){ t+=' WhatsApp desconectado — a fila espera.'; alt=true; } /* revisão M6 */
-    return '<p>'+(varias?'<b>'+esc(tituloProd(l))+':</b> ':'')+'Envio automático de hoje (Dia a dia): '+esc(t)+(lk&&S.aba!=='acompanhar'?'<button type="button" class="pe-lk" data-aefila="1">Abrir a fila</button>':'')+'</p>'; }).join('');
+    return '<p>'+(varias?'<b>'+esc(tituloProd(l))+':</b> ':'')+'Envio automático de hoje (Dia a dia'+(c.max?', amostra de até '+c.max+' clientes':'')+'): '+esc(t)+(lk&&S.aba!=='acompanhar'?'<button type="button" class="pe-lk" data-aefila="1">Abrir a fila</button>':'')+'</p>'; }).join('');
   return '<div class="ae-ban'+(alt?' ae-alt':'')+'" id="aeBan" role="status">'+linhas+'</div>'; }
 function aePintar(){ aeStPintar(); var el=document.getElementById('aeBan'); if(!el) return; var h=aeBanner(); if(!h){ el.parentNode.removeChild(el); return; } if(el.outerHTML!==h) el.outerHTML=h; }
 /* Ajustes → Regras */
@@ -3586,9 +3591,9 @@ function aeStPintar(){ [].forEach.call(document.querySelectorAll('.ae-st'),funct
 function blocoAutoEnvio(){ if(!AE.ultEm||Date.now()-AE.ultEm>60e3){ AE.ultEm=Date.now(); setTimeout(aeLerUltimas,0); }
   return '<section class="card ae-card"><header><h3>Envio automático diário</h3></header><p class="nota">Só a linha Dia a dia, terça a sábado: monta quando o computador da loja abre (das 9h às 17h) e as mensagens saem na hora pela fila; a loja pode tirar clientes em Acompanhar → Fila enquanto estão na fila.</p><div class="ae-st">'+aeStatusHtml()+'</div><div class="filtros"><button class="btn sec" id="editRegras">Ligar, desligar e período (Regras de envio)</button></div></section>'; }
 function aeBlocoRegras(){ var c=aeCfg(), on=LOJAS_ENVIO.filter(function(l){ return c.lojas[l]; }).join(','), ini=c.inicio||hoje(), fim=c.fim||aeSabado(ini), dis=restrito();
-  return '<div class="ae-blk"><h4>Envio automático diário</h4><p class="nota">Linha: <b>Dia a dia</b> (só ela) · terça a sábado · monta quando o computador que envia pela loja abre, das '+aeHora(aeHoraMs(ini,c.monta))+' às '+AE_ULTIMA_H+'h, e as mensagens saem na hora pela fila, no ritmo da loja; a loja pode tirar clientes em Acompanhar → Fila enquanto estão na fila. Respeita o limite de '+TETO_FIXO+' por dia, as travas de cada cliente e o revisor. Depois da data final para sozinho.</p>'+
+  return '<div class="ae-blk"><h4>Envio automático diário</h4><p class="nota">Linha: <b>Dia a dia</b> (só ela) · terça a sábado · monta quando o computador que envia pela loja abre, das '+aeHora(aeHoraMs(ini,c.monta))+' às '+AE_ULTIMA_H+'h, e as mensagens saem na hora pela fila, no ritmo da loja; a loja pode tirar clientes em Acompanhar → Fila enquanto estão na fila. '+(c.max?'Manda no máximo <b>'+c.max+' clientes por loja</b>, misturando os tipos de mensagem (repor, trazer de volta, apresentar, boas-vindas, pós-venda); o resto do limite de '+TETO_FIXO+' fica livre para os envios da loja durante o dia. ':'')+'Respeita o limite de '+TETO_FIXO+' por dia, as travas de cada cliente e o revisor. Depois da data final para sozinho.</p>'+
     chipsSeg('aeLojas',LOJAS_ENVIO.map(function(l){ return [l,tituloProd(l)]; }),on,true,{id:'aeLojas',rot:'Ligado nas lojas',dis:dis})+
-    '<div class="sgrid"><label>De<input type="date" id="aeIni" value="'+esc(ini)+'"'+(dis?' disabled':'')+'></label><label>Até (para sozinho depois)<input type="date" id="aeFim" value="'+esc(fim)+'"'+(dis?' disabled':'')+'></label></div>'+
+    '<div class="sgrid"><label>Clientes por loja por dia (amostra; vazio = até o limite)<input type="number" min="1" max="'+TETO_FIXO+'" inputmode="numeric" id="aeMax" value="'+(c.max||'')+'"'+(dis?' disabled':'')+'></label></div><div class="sgrid"><label>De<input type="date" id="aeIni" value="'+esc(ini)+'"'+(dis?' disabled':'')+'></label><label>Até (para sozinho depois)<input type="date" id="aeFim" value="'+esc(fim)+'"'+(dis?' disabled':'')+'></label></div>'+
     '<div class="ae-st">'+aeStatusHtml()+'</div></div>'; }
 /* null = não mexe; {erro} = não salva nada */
 function aeLerForm(){ var el=$('#aeLojas'); if(!el||el.disabled||restrito()) return null; var sel=String(el.value||'').split(',').filter(Boolean), ini=($('#aeIni')||{}).value||'', fim=($('#aeFim')||{}).value||'', lj={}, ant=S.cfg.autoEnvio||{};
@@ -3596,7 +3601,9 @@ function aeLerForm(){ var el=$('#aeLojas'); if(!el||el.disabled||restrito()) ret
   if(sel.length&&(!/^\d{4}-\d{2}-\d{2}$/.test(ini)||!/^\d{4}-\d{2}-\d{2}$/.test(fim))) return {erro:'Envio automático: preencha as datas de início e fim.'};
   if(sel.length&&fim<ini) return {erro:'Envio automático: a data final é antes da inicial.'};
   if(!sel.length&&!S.cfg.autoEnvio) return null; /* nunca ligado e continua desligado: não cria o nó */
-  return {lojas:lj,inicio:ini,fim:fim,linha:'dia',monta:ant.monta||9,sai:ant.sai||10}; }
+  var mxEl=$('#aeMax'), mxV=mxEl?parseInt(mxEl.value,10):parseInt(ant.max,10); if(mxEl&&String(mxEl.value).trim()&&!(mxV>0&&mxV<=TETO_FIXO)) return {erro:'Envio automático: a quantidade por loja vai de 1 a '+TETO_FIXO+' (vazio = até o limite do dia).'};
+  var mxF=mxV>0?Math.min(mxV,TETO_FIXO):0; /* com amostra, as lojas vão em 'ativas' e 'lojas' fica vazio: computador com versão antiga (sem amostra) não monta nada */
+  return mxF?{lojas:{},ativas:lj,inicio:ini,fim:fim,linha:'dia',monta:ant.monta||9,sai:ant.sai||10,max:mxF}:{lojas:lj,inicio:ini,fim:fim,linha:'dia',monta:ant.monta||9,sai:ant.sai||10,max:0}; }
 function telaFila(o){ o=o||{}; if(!FM.carregadaEm||Date.now()-FM.carregadaEm>20000){ var c0=FM.carregadaEm; carregarFila().then(function(){ if(FM.carregadaEm!==c0&&abaVista()==='fila') render(); }); } /* Task 7: sem nuvem (falhou ou desligada) não redesenha em laço */
   var kf=kfiltro('fila'), rows=[];
   LOJAS_ENVIO.forEach(function(l){ if(S.loja&&S.loja!==l) return; Object.keys(FM.fila[l]||{}).forEach(function(id){ rows.push({l:l,id:id,x:FM.fila[l][id],pend:true}); }); Object.keys(FM.feita[l]||{}).forEach(function(id){ rows.push({l:l,id:id,x:FM.feita[l][id],pend:false}); }); });
@@ -4463,7 +4470,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.12.3', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.12.4', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ var n=+((S.pmsg||{}).dias)||14; return [7,14,30].indexOf(n)<0?14:n; }
 function pmsgLojas(){ var L=envLojaAtual(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
