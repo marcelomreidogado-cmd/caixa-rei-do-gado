@@ -6,14 +6,24 @@ Caixa diário e controle de PIX das lojas do açougue Rei do Gado (Bingen, Corr�
 - GitHub Pages da branch `main` (https://marcelomreidogado-cmd.github.io/caixa-rei-do-gado/). Push na `main` publica sozinho.
 
 ## Arquivos
-- `index.html` — Caixa (~80 KB). Abas: Caixa Diário, PIX Loja, PIX Restaurante (`switchTab`). Login com Firebase Auth (e-mail/senha).
+- `index.html` — Caixa (~80 KB). Abas: Caixa Diário, PIX Loja, PIX Restaurante (`switchTab`). Login com Firebase Auth: a tela pede **usuário** e senha (`emailDeUsuario`: `caixa` → `caixa@reidogado.com.br`; e-mail completo também é aceito).
+  - **Caixa v3 (29/11/2026, pedido do Marcelo):**
+    - Valores: todos os campos de dinheiro são texto com teclado decimal e passam por `sf`/`parseNum`; `1.500` = 1500 (antes virava 1,50), `1.500,50`, `150,5` e `1.500+800` também. Ao editar, o formulário mostra `1.500,00` (`numBR`).
+    - Leitura ao vivo: `fbListen` usa `ref.on('value')` (devolve a função que desliga; `clearAll` chama). Antes baixava a loja inteira a cada 5 s. `vigiarConexao` (`.info/connected`) mostra "Sem internet" no topo.
+    - Lixeira: excluir grava antes uma cópia em `caixa_lixeira/{caixa_loja|pix_loja_loja|pix_rest_loja}/{ms}_{id}` = `{path,dados,por,em}` e só então apaga; botão ♻️ Lixeira em cada aba lista e restaura (não restaura por cima de um lançamento que já existe).
+    - Autoria: `por`/`em` na criação, `alt_por`/`alt_em` na edição, `baixa_por`/`baixa_em` na baixa do PIX (`usuarioAtual` = nome antes de @reidogado.com.br). Aparece na dica da linha e nos cartões do celular (`quemTxt`).
+    - Dia repetido: salvar um 2º lançamento na mesma data e loja pede confirmação.
+    - Fechamento continua `dinheiro − retirada de troco − retirada de dinheiro` (decisão do Marcelo: a abertura de ~R$ 300 não entra). O formulário mostra só como informação "Na gaveta com o troco inicial" = abertura + fechamento (`f-gaveta`, não é gravado).
+    - Visão Geral: cada loja mostra "Último lançamento" (vermelho se for de antes de ontem ou se não houver).
+    - Mensagens de erro sem termos técnicos (`firebaseErrorMessage`; o detalhe vai para o console). Chart.js removido (não era usado).
+    - Teste: `/home/claude/build/caixatest2.js` (Firebase falso em memória com `on/off`, 390 e 1440 px), 56 conferências.
 - `importar.html` — desativado em 29/11/2026 (a importação de jan–mai/2026 já foi feita; a versão antiga gravava sem login e por cima). Só mostra um aviso e o link para o Caixa.
 - `cesta/index.html` — Cesta de Produtos por Cliente (**produção**, ~2,9 MB porque pdf.js 3.11 e SheetJS 0.18.5 vão embutidos). Ver `cesta/README.md`.
 - `cesta-teste/index.html` — cópia de **teste** da cesta. Toda mudança na cesta entra primeiro aqui (commits "Teste: …") e só depois é promovida para `cesta/` (commit "Produção: …").
 
 ## Arquitetura
 - Sem build. Firebase compat 10.12.5 (auth + **Realtime Database**), Chart.js 4.4.0.
-- Firebase projeto `motoboy-ddefa` (o mesmo do RH e do Compras). Caixa grava em `caixa/{loja}`, `pix_loja/{loja}` e `pix_rest/{loja}` pelo SDK compat (atualiza a cada 5 s); a cesta grava em `cesta_rei_do_gado/…` via REST (sem SDK).
+- Firebase projeto `motoboy-ddefa` (o mesmo do RH e do Compras). Caixa grava em `caixa/{loja}`, `pix_loja/{loja}`, `pix_rest/{loja}` e `caixa_lixeira/…` pelo SDK compat (escuta ao vivo); a cesta grava em `cesta_rei_do_gado/…` via REST (sem SDK).
 - A cesta **não publica mais nada para o CRM antigo** (desde a v4, de 14/11/2026). Os nós `crm`, `crm_tel`, `crm_meta` e `crm_hash` são legado: a versão nova os arquiva **sozinha** em `arquivo_crm_antigo/AAAA-MM-DD_HHhMM` (40 s após abrir e a cada 20 min) e só depois os apaga, porque abas antigas não recarregadas ainda gravam neles. Em Ajustes há "Conferir agora". O computador informa a versão (`versao:'5.12.1'`) em `computadores`.
 - Nós da cesta: `imports_meta`, `imports_linhas`, `imports_cli`, `vinculos`, `config` (inclui `regrasContato`, `metaDiaria`, `metaCadastro` e `mesclas`), `contatos`, `contatos_ult`, `hist`, `seg`, `camp`, `lemb`, `kit_img`, `computadores`, `rev`. O teste usa `cesta_rei_do_gado/teste/…`.
 - Única fonte de dados: PDF "Relatório de Produtos Vendidos por Cliente/Vendedor" (Alterdata), importado pelas lojas. Extrato de Produtos e Curva ABC não são mais usados.

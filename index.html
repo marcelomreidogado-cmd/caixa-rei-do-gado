@@ -9,7 +9,6 @@
 <title>Caixa Rei do Gado</title>
 <!-- VERSAO_IOS_ANALISE_V1: iPhone + aba Análise por período Ter-Qui / Sex-Dom -->
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
@@ -394,6 +393,15 @@ tfoot td{font-size:13px;font-weight:700}
   .mobile-kv strong{font-size:13px}
   .mobile-total-val{font-size:15px}
 }
+/* ── v3 (29/11/2026): autoria, lixeira, último lançamento, gaveta ── */
+.quem{font-size:11px;color:var(--mu);margin-top:6px;line-height:1.35}
+.f-dica{display:block;font-size:11px;color:var(--mu);margin-top:4px}
+.acoes-topo{display:flex;gap:8px;flex-wrap:wrap}
+.lix-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--b);font-size:13px}
+.lix-item:last-child{border-bottom:none}
+.lix-item .btn{flex-shrink:0}
+.sc-ult{font-size:11.5px;color:var(--mu);margin-top:10px}
+.sc-ult.atrasado{color:var(--danger);font-weight:700}
 </style>
 </head>
 <body class="auth-locked">
@@ -403,15 +411,15 @@ tfoot td{font-size:13px;font-weight:700}
   <div class="auth-card">
     <div class="auth-head">
       <div class="auth-brand"><div class="auth-logo">🐄</div><div><div class="auth-title">Caixas Rei do Gado</div><div class="auth-sub">Acesso restrito</div></div></div>
-      <div style="font-size:13px;color:#D4D4D8;line-height:1.45">Entre com o usuário criado no Firebase para acessar os lançamentos.</div>
+      <div style="font-size:13px;color:#D4D4D8;line-height:1.45">Entre com seu usuário e senha.</div>
     </div>
     <div class="auth-body">
-      <div class="fi"><label class="lbl">E-mail</label><input class="inp" type="email" id="auth-email" autocomplete="username" placeholder="ex.: caixa@reidogado.com.br"></div>
+      <div class="fi"><label class="lbl">Usuário</label><input class="inp" type="text" id="auth-email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: caixa" onkeydown="if(event.key==='Enter')g('auth-pass').focus()"></div>
       <div class="fi"><label class="lbl">Senha</label><input class="inp" type="password" id="auth-pass" autocomplete="current-password" placeholder="Digite a senha" onkeydown="if(event.key==='Enter')loginFirebase()"></div>
       <div class="auth-row"><label class="auth-check"><input type="checkbox" id="auth-keep" checked> Manter acesso neste dispositivo</label></div>
       <div class="auth-msg" id="auth-msg"></div>
       <button class="btn btn-p auth-btn" id="auth-login-btn" onclick="loginFirebase()">Entrar no sistema</button>
-      <div class="auth-note">Segurança real pelo Firebase Authentication. Os dados só serão liberados depois do login e, após ajustar as Regras do banco, usuários sem autenticação não conseguirão ler nem gravar.</div>
+      <div class="auth-note">Os lançamentos só abrem depois do login.</div>
     </div>
   </div>
 </div>
@@ -434,7 +442,7 @@ tfoot td{font-size:13px;font-weight:700}
     <button class="nb" id="nav-correas" onclick="goTo('correas')"><span class="ni">🔵</span>Caixa Correas</button>
     <button class="nb" id="nav-bingen" onclick="goTo('bingen')"><span class="ni">🟢</span>Caixa Bingen</button>
   </div>
-  <div class="sb-foot">Salvo em tempo real<br>Firebase Auth SDK<br><span style="color:#52525B">v.visual-v2 15/11</span></div>
+  <div class="sb-foot">Atualiza ao vivo<br><span style="color:#52525B">v3 · 29/11/2026</span></div>
 </aside>
 
 <!-- MAIN -->
@@ -451,21 +459,22 @@ tfoot td{font-size:13px;font-weight:700}
   <div class="mb2"><div class="fg">
     <div class="fi"><label class="lbl">Data *</label><input class="inp" type="date" id="f-data"></div>
     <div class="fi"><label class="lbl">Responsável</label><input class="inp" type="text" id="f-resp"></div>
-    <div class="fi"><label class="lbl">Abertura R$</label><input class="inp" type="number" id="f-ab" step=".01" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Abertura R$</label><input class="inp" type="text" inputmode="decimal" id="f-ab" placeholder="0,00" oninput="updateFechAuto()"></div>
     <div class="fsec full"><div class="fsec-t">💰 Vendas</div></div>
-    <div class="fi"><label class="lbl">PIX / Transferência R$</label><input class="inp" type="number" id="f-pix" step=".01" placeholder="0,00"></div>
-    <div class="fi"><label class="lbl">Dinheiro R$</label><input class="inp" type="number" id="f-din" step=".01" placeholder="0,00" oninput="updateFechAuto()"></div>
+    <div class="fi"><label class="lbl">PIX / Transferência R$</label><input class="inp" type="text" inputmode="decimal" id="f-pix" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Dinheiro R$</label><input class="inp" type="text" inputmode="decimal" id="f-din" placeholder="0,00" oninput="updateFechAuto()"></div>
     <div class="fsec full"><div class="fsec-t">💳 Rede</div></div>
     <div class="fi"><label class="lbl">Crédito R$</label><input class="inp" type="text" id="f-rcred" inputmode="decimal" placeholder="0+0+0"></div>
-    <div class="fi"><label class="lbl">Débito R$</label><input class="inp" type="number" id="f-rdeb" step=".01" placeholder="0,00"></div>
-    <div class="fi"><label class="lbl">Parcelado R$</label><input class="inp" type="number" id="f-rpar" step=".01" placeholder="0,00"></div>
-    <div class="fi"><label class="lbl">Alimentação e Refeição R$</label><input class="inp" type="number" id="f-alim" step=".01" placeholder="0,00"></div>
-    <div class="fi"><label class="lbl">Nota Fácil R$</label><input class="inp" type="number" id="f-nf" step=".01" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Débito R$</label><input class="inp" type="text" inputmode="decimal" id="f-rdeb" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Parcelado R$</label><input class="inp" type="text" inputmode="decimal" id="f-rpar" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Alimentação e Refeição R$</label><input class="inp" type="text" inputmode="decimal" id="f-alim" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Nota Fácil R$</label><input class="inp" type="text" inputmode="decimal" id="f-nf" placeholder="0,00"></div>
     <div class="fsec full"><div class="fsec-t">🛵 Saídas</div></div>
-    <div class="fi"><label class="lbl">Pgto Motoboy R$</label><input class="inp" type="number" id="f-moto" step=".01" placeholder="0,00"></div>
-    <div class="fi"><label class="lbl">Retirada Troco R$</label><input class="inp" type="number" id="f-troco" step=".01" placeholder="0,00" oninput="updateFechAuto()"></div>
+    <div class="fi"><label class="lbl">Pgto Motoboy R$</label><input class="inp" type="text" inputmode="decimal" id="f-moto" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Retirada Troco R$</label><input class="inp" type="text" inputmode="decimal" id="f-troco" placeholder="0,00" oninput="updateFechAuto()"></div>
     <div class="fi"><label class="lbl">Fechamento Caixa R$</label><input class="inp" type="text" id="f-fech" placeholder="Automático" readonly></div>
-    <div class="fi"><label class="lbl">Retirada Dinheiro R$</label><input class="inp" type="number" id="f-ret" step=".01" placeholder="0,00" oninput="updateFechAuto()"></div>
+    <div class="fi"><label class="lbl">Na gaveta com o troco inicial R$</label><input class="inp" type="text" id="f-gaveta" placeholder="Automático" readonly><span class="f-dica">Só informativo: abertura + fechamento. Não muda os totais.</span></div>
+    <div class="fi"><label class="lbl">Retirada Dinheiro R$</label><input class="inp" type="text" inputmode="decimal" id="f-ret" placeholder="0,00" oninput="updateFechAuto()"></div>
     <div class="fi full"><label class="lbl">Observações</label><textarea class="inp" id="f-obs"></textarea></div>
   </div></div>
   <div class="mf"><button class="btn btn-o" onclick="cm('m-caixa')">Cancelar</button><button class="btn btn-p" onclick="saveCaixa()">💾 Salvar</button></div>
@@ -478,7 +487,7 @@ tfoot td{font-size:13px;font-weight:700}
   <div class="mb2"><div class="fg">
     <div class="fi"><label class="lbl">Data Compra *</label><input class="inp" type="date" id="fp-data"></div>
     <div class="fi"><label class="lbl">Cliente *</label><input class="inp" type="text" id="fp-cli"></div>
-    <div class="fi"><label class="lbl">Valor R$ *</label><input class="inp" type="number" id="fp-val" step=".01" placeholder="0,00"></div>
+    <div class="fi"><label class="lbl">Valor R$ *</label><input class="inp" type="text" inputmode="decimal" id="fp-val" placeholder="0,00"></div>
     <div class="fi"><label class="lbl">Status</label>
       <select class="inp" id="fp-st"><option value="pendente">⏳ Pendente</option><option value="pago">✅ Pago</option></select>
     </div>
@@ -508,11 +517,18 @@ tfoot td{font-size:13px;font-weight:700}
   </div>
 </div></div>
 
+<!-- MODAL LIXEIRA -->
+<div class="ov" id="m-lix">
+<div class="modal">
+  <div class="mh"><span class="mt2" id="lix-title">Lixeira</span><button class="btn btn-o btn-sm" onclick="cm('m-lix')">✕ Fechar</button></div>
+  <div class="mb2" id="lix-body"></div>
+</div></div>
+
 <!-- MODAL DELETE -->
 <div class="ov" id="m-del">
 <div class="modal msm">
   <div class="mh"><span class="mt2">⚠️ Confirmar exclusão</span><button class="btn btn-o btn-sm" onclick="cm('m-del')">✕</button></div>
-  <div class="mb2"><p style="color:var(--mu)">Tem certeza? Esta ação não pode ser desfeita.</p></div>
+  <div class="mb2"><p style="color:var(--mu)">O lançamento vai para a lixeira. Se precisar, dá para restaurar pelo botão ♻️ Lixeira.</p></div>
   <div class="mf"><button class="btn btn-o" onclick="cm('m-del')">Cancelar</button><button class="btn btn-p" style="background:var(--danger)" id="btn-del">🗑️ Excluir</button></div>
 </div></div>
 
@@ -542,6 +558,7 @@ function parseNum(v){
   var s=String(v==null?'':v).trim().replace(/\s/g,'');
   if(!s)return 0;
   if(s.indexOf(',')>=0){s=s.replace(/\./g,'').replace(',','.');}
+  else if(/^-?\d{1,3}(\.\d{3})+$/.test(s)){s=s.replace(/\./g,'');} // 1.500 = mil e quinhentos
   var f=parseFloat(s);
   return isNaN(f)?0:f;
 }
@@ -554,26 +571,29 @@ function sf(v){
 }
 function todayLocal(){var d=new Date();d=new Date(d.getTime()-d.getTimezoneOffset()*60000);return d.toISOString().slice(0,10);}
 function monthLocal(){return todayLocal().slice(0,7);}
-function setStatus(msg,type){var el=g('fb-status');if(!el)return;el.textContent=msg;el.style.color=type==='ok'?'var(--ok)':(type==='err'?'var(--danger)':'var(--mu)');}
+function setStatus(msg,type){var el=g('fb-status');if(!el)return;msg=String(msg||'').replace(/^Firebase:\s*/,'');msg=msg.charAt(0).toUpperCase()+msg.slice(1);if(typeof CONEXAO!=='undefined'&&CONEXAO.off&&type!=='err')return;el.textContent=msg;el.style.color=type==='ok'?'var(--ok)':(type==='err'?'var(--danger)':'var(--mu)');}
 function setAuthMsg(msg,type){var el=g('auth-msg');if(!el)return;el.textContent=msg||'';el.style.color=type==='ok'?'var(--ok)':'var(--danger)';}
+function emailDeUsuario(u){u=String(u||'').trim().toLowerCase();if(!u)return '';return u.indexOf('@')>=0?u:u+'@reidogado.com.br';}
+function usuarioAtual(){var u=(fbAuth&&fbAuth.currentUser)||authUser;var e=u&&u.email?String(u.email):'';return /@reidogado\.com\.br$/i.test(e)?e.split('@')[0]:e;}
 function firebaseErrorMessage(err){
   var m=(err&&err.message)?err.message:String(err||'Erro desconhecido');
   var code=(err&&err.code)?String(err.code):'';
   var raw=(code+' '+m).toLowerCase();
-  if(raw.indexOf('user-not-found')>=0||raw.indexOf('wrong-password')>=0||raw.indexOf('invalid-login-credentials')>=0||raw.indexOf('invalid-credential')>=0){return 'E-mail ou senha inválidos. Confira o usuário em Segurança > Authentication > Usuários.';}
-  if(raw.indexOf('operation-not-allowed')>=0){return 'Login por e-mail/senha ainda não está ativado. Vá em Segurança > Authentication > Método de login > E-mail/senha > Ativar.';}
-  if(raw.indexOf('too-many-requests')>=0){return 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.';}
-  if(raw.indexOf('permission')>=0||raw.indexOf('denied')>=0){return 'Permissão negada pelo Realtime Database. Confira se as regras foram publicadas em Atalhos do projeto > Realtime Database > Regras. Para teste, use .read e .write com auth != null. Detalhe: '+m;}
-  if(raw.indexOf('network')>=0||raw.indexOf('failed')>=0){return 'Falha de conexão com Firebase. Verifique internet, projeto e se os scripts do Firebase carregaram. Detalhe: '+m;}
-  return m;
+  try{console.error('Detalhe do erro:',err);}catch(e){}
+  if(raw.indexOf('user-not-found')>=0||raw.indexOf('wrong-password')>=0||raw.indexOf('invalid-login-credentials')>=0||raw.indexOf('invalid-credential')>=0||raw.indexOf('invalid-email')>=0){return 'Usuário ou senha incorretos.';}
+  if(raw.indexOf('too-many-requests')>=0){return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';}
+  if(raw.indexOf('operation-not-allowed')>=0||raw.indexOf('user-disabled')>=0){return 'Este acesso está desativado. Avise o Marcelo.';}
+  if(raw.indexOf('permission')>=0||raw.indexOf('denied')>=0||raw.indexOf('não autenticado')>=0){return 'Seu acesso expirou. Clique em Sair e entre de novo.';}
+  if(raw.indexOf('network')>=0||raw.indexOf('failed')>=0||raw.indexOf('offline')>=0||raw.indexOf('unavailable')>=0){return 'Sem conexão com a internet. Confira a rede e tente de novo.';}
+  return 'Não foi possível concluir. Tente de novo.';
 }
 
 async function loginFirebase(){
-  var email=(g('auth-email')?g('auth-email').value:'').trim();
+  var email=emailDeUsuario(g('auth-email')?g('auth-email').value:'');
   var pass=g('auth-pass')?g('auth-pass').value:'';
   var keep=g('auth-keep')?g('auth-keep').checked:true;
-  if(!email||!pass){setAuthMsg('Preencha e-mail e senha.');return;}
-  if(!fbAuth){setAuthMsg('Firebase SDK não carregou. Verifique internet ou bloqueio do navegador.');return;}
+  if(!email||!pass){setAuthMsg('Preencha usuário e senha.');return;}
+  if(!fbAuth){setAuthMsg('O sistema não carregou. Confira a internet e recarregue a página.');return;}
   var btn=g('auth-login-btn');if(btn){btn.disabled=true;btn.textContent='Entrando...';}
   setAuthMsg('Validando acesso...','ok');setStatus('Firebase: validando login','');
   try{
@@ -604,11 +624,24 @@ async function fbDel(p){
   try{await fbDB.ref(p).remove();setStatus('Firebase: excluído','ok');return true;}
   catch(e){throw new Error(firebaseErrorMessage(e));}
 }
+var CONEXAO={off:false,ligado:false};
+function vigiarConexao(){
+  if(CONEXAO.ligado||!fbDB)return;CONEXAO.ligado=true;
+  var primeira=true;
+  fbDB.ref('.info/connected').on('value',function(snap){
+    var on=!!snap.val();
+    if(on){CONEXAO.off=false;setStatus('Conectado','ok');}
+    else if(!primeira){CONEXAO.off=true;var el=g('fb-status');if(el){el.textContent='Sem internet: o que salvar sobe quando voltar';el.style.color='var(--danger)';}}
+    primeira=false;
+  });
+}
 function fbListen(path,cb){
-  function poll(){if(!fbAuth||!fbAuth.currentUser)return;fbGet(path).then(function(d){cb(d||{});}).catch(function(err){setStatus('Firebase: erro','err');console.error('Erro Firebase em '+path,err);});}
-  poll();
-  var id=setInterval(poll,5000);
-  return id;
+  // Escuta ao vivo: o Firebase manda só o que mudou (antes baixava a loja inteira a cada 5 s).
+  if(!fbDB||!fbAuth||!fbAuth.currentUser)return null;
+  var ref=fbDB.ref(path);
+  var h=function(snap){setStatus('Conectado','ok');cb(snap.val()||{});};
+  ref.on('value',h,function(err){setStatus('Erro ao carregar','err');console.error('Erro Firebase em '+path,err);});
+  return function(){ref.off('value',h);};
 }
 function showAuthScreen(){
   document.body.classList.add('auth-locked');
@@ -619,7 +652,8 @@ function startAppAfterLogin(user){
   authUser=user;
   var sc=g('auth-screen');if(sc)sc.classList.remove('open');
   document.body.classList.remove('auth-locked');
-  var em=g('top-auth-email');if(em)em.textContent=(user&&user.email)?user.email:'Usuário logado';
+  var em=g('top-auth-email');if(em)em.textContent=usuarioAtual()||'Usuário logado';
+  vigiarConexao();
   setStatus('Firebase: autenticado','ok');
   if(!appStarted){appStarted=true;goTo('visao');}
 }
@@ -632,7 +666,7 @@ function logoutFirebase(){
 function initAuth(){
   showAuthScreen();
   setMC('<div class="loading">🔐 Faça login para carregar o sistema.</div>');
-  if(!fbAuth){setAuthMsg('Firebase SDK não carregou. Verifique internet ou bloqueio do navegador.');setStatus('Firebase: erro','err');return;}
+  if(!fbAuth){setAuthMsg('O sistema não carregou. Confira a internet e recarregue a página.');setStatus('Sem conexão','err');return;}
   setAuthMsg('');
   fbAuth.onAuthStateChanged(function(user){
     if(user){setAuthMsg('Sessão autenticada. Abrindo sistema...','ok');startAppAfterLogin(user);}
@@ -670,7 +704,9 @@ var calcTot=function(e){return sf(e.pix)+sf(e.din)+calcCred(e)+sf(e.rdeb)+sf(e.r
 var calcSis=function(e){return calcTot(e)+sf(e.nf);}; // Total Sistema = Total Dia + Nota Fácil
 var calcFech=function(e){return sf(e.din)-sf(e.troco)-sf(e.ret);}; // Fechamento automático: dinheiro - retirada troco - retirada dinheiro
 function fmtCaixaD(s){if(!s)return '—';var d=new Date(s+'T12:00:00');var dias=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];return dias[d.getDay()]+' '+d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
-function updateFechAuto(){var el=g('f-fech');if(!el)return;var e={din:g('f-din')?g('f-din').value:0,troco:g('f-troco')?g('f-troco').value:0,ret:g('f-ret')?g('f-ret').value:0};el.value=fmt(calcFech(e));}
+function updateFechAuto(){var el=g('f-fech');if(!el)return;var e={din:g('f-din')?g('f-din').value:0,troco:g('f-troco')?g('f-troco').value:0,ret:g('f-ret')?g('f-ret').value:0};el.value=fmt(calcFech(e));var gv=g('f-gaveta');if(gv)gv.value=fmt(sf(g('f-ab')?g('f-ab').value:0)+calcFech(e));}
+function numBR(v){var n=sf(v);return n?n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';}
+var CAMPOS_VALOR={ab:1,pix:1,din:1,rcred:1,rdeb:1,rpar:1,alim:1,nf:1,moto:1,troco:1,ret:1,val:1};
 function setSelectValue(id,val){var el=g(id);if(!el)return;val=String(val||'').trim();var map={'pix':'Pix','PIX':'Pix','debito':'Débito','débito':'Débito','credito':'Crédito','crédito':'Crédito'};el.value=map[val.toLowerCase()]||val;if(!el.value)el.value='';}
 
 function mesLabel(ym){
@@ -684,7 +720,7 @@ function setAC(c,bg){
   document.documentElement.style.setProperty('--acbg',bg);
 }
 function setMC(h){document.getElementById('MC').innerHTML=h;}
-function clearAll(){timers.forEach(function(t){clearInterval(t);});timers=[];selRow=null;caixaCache={};pixCache={};}
+function clearAll(){timers.forEach(function(t){if(typeof t==='function'){try{t();}catch(e){}}else if(t)clearInterval(t);});timers=[];selRow=null;caixaCache={};pixCache={};}
 function cm(id){document.getElementById(id).classList.remove('open');}
 function g(id){return document.getElementById(id);}
 
@@ -770,7 +806,7 @@ function renderCaixa(){
     +'<span class="ct">'+LOJAS[loja].icon+' Caixa Diário — '+LOJAS[loja].nome+'</span>'
     +'<div id="picker-caixa"></div>'
     +'</div>'
-    +'<button class="btn btn-p" onclick="openCaixaModal()">+ Novo Lançamento</button>'
+    +'<div class="acoes-topo"><button class="btn btn-o" onclick="abrirLixeira()">♻️ Lixeira</button><button class="btn btn-p" onclick="openCaixaModal()">+ Novo Lançamento</button></div>'
     +'</div>'
     +'<div id="ctable"><div class="loading">⏳ Carregando...</div></div>'
     +'</div>');
@@ -786,6 +822,13 @@ function selectCaixaRow(id,tr){
 }
 
 function zfmt(v){return fmt(sf(v));}
+function marcarAutor(e,antigo){
+  var u=usuarioAtual()||'';
+  if(antigo){e.por=antigo.por||'';e.em=antigo.em||antigo.ts||'';e.alt_por=u;e.alt_em=Date.now();}
+  else{e.por=u;e.em=Date.now();}
+}
+function dataHora(ms){if(!ms)return '';var d=new Date(ms);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+function quemTxt(e){var t=[];if(e.por)t.push('Lançado por '+e.por+(e.em?' em '+dataHora(e.em):''));if(e.alt_por)t.push('editado por '+e.alt_por+(e.alt_em?' em '+dataHora(e.alt_em):''));if(e.baixa_por)t.push('baixa por '+e.baixa_por+(e.baixa_em?' em '+dataHora(e.baixa_em):''));return t.join(' · ');}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function selectCaixaCard(id,el){selRow=id;document.querySelectorAll('.mobile-entry').forEach(function(c){c.classList.remove('sel');});if(el)el.classList.add('sel');}
 function selectPixCard(id,el){selRow=id;document.querySelectorAll('.mobile-entry').forEach(function(c){c.classList.remove('sel');});if(el)el.classList.add('sel');}
@@ -811,7 +854,7 @@ function buildCT(){
     T.alim+=sf(e.alim);T.nf+=sf(e.nf);T.tot+=tot;T.sis+=sis;T.moto+=sf(e.moto);T.fech+=fech;T.troco+=sf(e.troco);T.ret+=sf(e.ret);
     var cls=selRow===id?' sel':'';
     trs.push('<tr class="'+cls+'" onclick="selectCaixaRow(\''+id+'\',this)" ondblclick="openCaixaModal(\''+id+'\');event.stopPropagation()">'
-      +'<td class="sticky-date"><strong>'+fmtCaixaD(e.data)+'</strong></td><td><strong>'+esc(e.resp||'—')+'</strong></td>'
+      +'<td class="sticky-date" title="'+esc(quemTxt(e))+'"><strong>'+fmtCaixaD(e.data)+'</strong></td><td><strong>'+esc(e.resp||'—')+'</strong></td>'
       +'<td class="r">'+zfmt(e.ab)+'</td>'
       +'<td class="r">'+zfmt(e.pix)+'</td>'
       +'<td class="r">'+zfmt(e.din)+'</td>'
@@ -849,6 +892,7 @@ function buildCT(){
         +'<div class="mobile-kv"><span>Ret. Dinheiro</span><strong>'+zfmt(e.ret)+'</strong></div>'
       +'</div>'
       +(e.obs?'<div class="mobile-obs"><strong>Obs.:</strong> '+esc(e.obs)+'</div>':'')
+      +(quemTxt(e)?'<div class="quem">'+esc(quemTxt(e))+'</div>':'')
       +'<div class="mobile-actions"><button class="btn btn-p" onclick="openCaixaModal(\''+id+'\');event.stopPropagation()">Editar lançamento</button><button class="bico del" onclick="openDel(\'caixa/'+loja+'/'+id+'\');event.stopPropagation()">Excluir</button></div>'
     +'</div>');
   });
@@ -885,7 +929,7 @@ function openCaixaModal(id){
   var keys=['data','resp','ab','pix','din','rcred','rdeb','rpar','alim','nf','moto','troco','fech','ret','obs'];
   if(id&&caixaCache[id]){
     var e=caixaCache[id];
-    keys.forEach(function(k){var el=g('f-'+k);if(el)el.value=(e[k]!=null&&e[k]!==0)?(k==='fech'?fmt(calcFech(e)):e[k]):'';});
+    keys.forEach(function(k){var el=g('f-'+k);if(el)el.value=(e[k]!=null&&e[k]!==0)?(k==='fech'?fmt(calcFech(e)):(CAMPOS_VALOR[k]?numBR(e[k]):e[k])):'';});
   } else {
     keys.forEach(function(k){var el=g('f-'+k);if(el)el.value='';});
     g('f-data').value=todayLocal();
@@ -910,6 +954,9 @@ function saveCaixa(){
     obs:obs,ts:Date.now()};
   e.fech=calcFech(e);
   var id=editId||uid();
+  var mesmoDia=Object.keys(caixaCache).filter(function(k){return k!==editId&&caixaCache[k]&&caixaCache[k].data===data;});
+  if(mesmoDia.length){var o=caixaCache[mesmoDia[0]];if(!confirm('Já existe um lançamento do Caixa '+LOJAS[loja].nome+' em '+fmtDF(data)+' ('+(o.resp||'sem responsável')+', total '+fmt(calcTot(o))+').\n\nSalvar outro lançamento no mesmo dia?'))return;}
+  marcarAutor(e,editId?caixaCache[editId]:null);
   fbSet('caixa/'+loja+'/'+id,e)
     .then(function(){
       caixaCache[id]=e;selRow=id;
@@ -932,7 +979,7 @@ function renderPix(tipo){
     +'</select>'
     +'<select class="fsel" id="px-sort" onchange="buildPT()"><option value="data">Ordenar: Data compra</option><option value="cli">Ordenar: Cliente</option></select>'
     +'<select class="fsel" id="px-dir" onchange="buildPT()"><option value="desc">Desc.</option><option value="asc">Cresc.</option></select>'
-    +'<button class="btn btn-p" onclick="openPixModal()">+ Novo</button>'
+    +'<button class="btn btn-o" onclick="abrirLixeira()">♻️ Lixeira</button><button class="btn btn-p" onclick="openPixModal()">+ Novo</button>'
     +'</div></div>'
     +'<div id="pxtable"><div class="loading">⏳ Carregando...</div></div>'
     +'</div>');
@@ -967,7 +1014,7 @@ function buildPT(){
     trs.push('<tr class="'+rowCls+'" onclick="selRow=\''+id+'\';buildPT()"'
       +(!pg?' ondblclick="openBaixa(\''+id+'\');event.stopPropagation()"':'')+' >'
       +'<td>'+fmtDF(e.data)+'</td>'
-      +'<td><strong>'+esc(e.cli||'—')+'</strong></td>'
+      +'<td title="'+esc(quemTxt(e))+'"><strong>'+esc(e.cli||'—')+'</strong></td>'
       +'<td class="r fw">'+fmt(e.val)+'</td>'
       +'<td>'+badge+'</td>'
       +'<td>'+fmtDF(e.dtpg)+'</td>'
@@ -988,6 +1035,7 @@ function buildPT(){
         +(hasC?'<div class="mobile-kv"><span>Créditos</span><strong>'+esc(e.cred||'—')+'</strong></div>':'')
       +'</div>'
       +(e.obs?'<div class="mobile-obs"><strong>Obs.:</strong> '+esc(e.obs)+'</div>':'')
+      +(quemTxt(e)?'<div class="quem">'+esc(quemTxt(e))+'</div>':'')
       +'<div class="mobile-actions">'
         +(!pg?'<button class="btn btn-p" style="background:var(--ok)" onclick="openBaixa(\''+id+'\');event.stopPropagation()">Dar baixa</button>':'')
         +'<button class="btn btn-p" onclick="openPixModal(\''+id+'\');event.stopPropagation()">Editar</button>'
@@ -1014,7 +1062,7 @@ function openPixModal(id){
   g('fp-cred-row').style.display=pixTipo==='restaurante'?'flex':'none';
   if(id&&pixCache[id]){
     var e=pixCache[id];
-    ['data','cli','val','dtpg','cred','obs'].forEach(function(k){var el=g('fp-'+k);if(el)el.value=e[k]!=null?e[k]:'';});
+    ['data','cli','val','dtpg','cred','obs'].forEach(function(k){var el=g('fp-'+k);if(el)el.value=e[k]!=null?(k==='val'?numBR(e[k]):e[k]):'';});
     setSelectValue('fp-forma',e.forma||'');
     g('fp-st').value=e.status||'pendente';
   } else {
@@ -1035,6 +1083,8 @@ function savePix(){
     cred:g('fp-cred').value,obs:g('fp-obs').value,ts:Date.now()};
   var path=pixTipo==='loja'?'pix_loja/'+loja:'pix_rest/'+loja;
   var id=editId||uid();
+  marcarAutor(e,editId?pixCache[editId]:null);
+  if(editId&&pixCache[editId]&&pixCache[editId].baixa_por){e.baixa_por=pixCache[editId].baixa_por;e.baixa_em=pixCache[editId].baixa_em;}
   fbSet(path+'/'+id,e).then(function(){
     pixCache[id]=e;selRow=id;buildPT();editId=null;cm('m-pix');setStatus('Firebase: PIX salvo','ok');
   }).catch(function(err){setStatus('Firebase: erro ao salvar','err');alert('Erro ao salvar PIX: '+firebaseErrorMessage(err));});
@@ -1052,23 +1102,59 @@ function confirmarBaixa(){
   if(!baixaId)return;
   var e=Object.assign({},pixCache[baixaId]);
   e.status='pago';e.dtpg=g('bx-dtpg').value;e.forma=g('bx-forma').value||e.forma||'';
-  e.obs=g('bx-obs').value;e.ts=Date.now();
+  e.obs=g('bx-obs').value;e.ts=Date.now();e.baixa_por=usuarioAtual()||'';e.baixa_em=Date.now();
   var path=pixTipo==='loja'?'pix_loja/'+loja+'/'+baixaId:'pix_rest/'+loja+'/'+baixaId;
   fbSet(path,e).then(function(){pixCache[baixaId]=e;buildPT();cm('m-baixa');setStatus('Firebase: baixa salva','ok');}).catch(function(err){setStatus('Firebase: erro ao salvar','err');alert('Erro ao salvar baixa: '+firebaseErrorMessage(err));});
 }
 
 /* ── DELETE ── */
+function lixNo(base){return 'caixa_lixeira/'+base.replace(/\//g,'_');}
 function openDel(path){
   delPath=path;
   g('btn-del').onclick=function(){
-    fbDel(delPath).then(function(){
-      var id=delPath.split('/').pop();
-      if(delPath.indexOf('caixa/'+loja+'/')===0){delete caixaCache[id];buildCT();}
-      else{delete pixCache[id];buildPT();}
-      cm('m-del');setStatus('Firebase: registro excluído','ok');
-    }).catch(function(err){setStatus('Firebase: erro ao excluir','err');alert('Erro ao excluir: '+firebaseErrorMessage(err));});
+    var partes=delPath.split('/'),id=partes.pop(),base=partes.join('/');
+    var ehCaixa=base.indexOf('caixa/')===0;
+    var dados=ehCaixa?caixaCache[id]:pixCache[id];
+    if(!dados){alert('Não encontrei este lançamento. Atualize a página e tente de novo.');return;}
+    var btn=g('btn-del');btn.disabled=true;
+    var item={path:delPath,dados:dados,por:usuarioAtual()||'',em:Date.now()};
+    // primeiro guarda na lixeira; só apaga se a cópia foi salva
+    fbSet(lixNo(base)+'/'+Date.now()+'_'+id,item)
+      .then(function(){return fbDel(delPath);})
+      .then(function(){
+        if(ehCaixa){delete caixaCache[id];buildCT();}else{delete pixCache[id];buildPT();}
+        cm('m-del');setStatus('Enviado para a lixeira','ok');
+      }).catch(function(err){setStatus('Erro ao excluir','err');alert('Erro ao excluir: '+firebaseErrorMessage(err));})
+      .then(function(){btn.disabled=false;});
   };
   g('m-del').classList.add('open');
+}
+function baseAtual(){return tab==='caixa'?'caixa/'+loja:(pixTipo==='loja'?'pix_loja/'+loja:'pix_rest/'+loja);}
+function abrirLixeira(){
+  var base=baseAtual(),box=g('lix-body');
+  g('lix-title').textContent='Lixeira — '+(tab==='caixa'?'Caixa Diário':(pixTipo==='loja'?'PIX Loja':'PIX Restaurante'))+' '+LOJAS[loja].nome;
+  box.innerHTML='<div class="loading">⏳ Carregando...</div>';
+  g('m-lix').classList.add('open');
+  fbGet(lixNo(base)).then(function(d){
+    var it=Object.entries(d||{}).sort(function(a,b){return (b[1].em||0)-(a[1].em||0);});
+    if(!it.length){box.innerHTML='<div class="empty"><span>A lixeira está vazia.</span></div>';return;}
+    box.innerHTML=it.map(function(x){var k=x[0],v=x[1],e=v.dados||{};
+      var nome=tab==='caixa'?(fmtCaixaD(e.data)+' · '+(e.resp||'sem responsável')+' · '+fmt(calcTot(e))):(fmtDF(e.data)+' · '+(e.cli||'—')+' · '+fmt(e.val));
+      return '<div class="lix-item"><div><strong>'+esc(nome)+'</strong><div class="quem">Excluído por '+esc(v.por||'—')+' em '+dataHora(v.em)+'</div></div><button class="btn btn-o btn-sm" onclick="restaurarLix(\''+k+'\')">↩ Restaurar</button></div>';
+    }).join('');
+  }).catch(function(err){box.innerHTML='<div class="empty"><span>'+esc(firebaseErrorMessage(err))+'</span></div>';});
+}
+function restaurarLix(k){
+  var base=baseAtual(),no=lixNo(base)+'/'+k;
+  fbGet(no).then(function(v){
+    if(!v||!v.path||!v.dados)throw new Error('item não encontrado');
+    if(v.path.indexOf(base+'/')!==0)throw new Error('item de outra tela');
+    return fbGet(v.path).then(function(atual){
+      if(atual&&Object.keys(atual).length)throw new Error('já existe');
+      return fbSet(v.path,v.dados);
+    }).then(function(){return fbDel(no);});
+  }).then(function(){setStatus('Lançamento restaurado','ok');abrirLixeira();})
+    .catch(function(err){alert(String(err&&err.message)==='já existe'?'Este lançamento já está de volta.':'Não foi possível restaurar: '+firebaseErrorMessage(err));});
 }
 
 
@@ -1085,7 +1171,7 @@ function renderVisao(){
       visaoAllCache=vazio;buildVisao(vazio);
       var vb=g('vb');
       if(vb){
-        vb.insertAdjacentHTML('afterbegin','<div class="card mb5" style="border-color:#FECACA;background:#FFF7F7"><div class="ch"><span class="ct" style="color:var(--danger)">⚠️ Firebase não respondeu</span></div><div style="padding:14px 18px;color:var(--mu);font-size:13px">A tela não vai mais ficar presa em carregando. O sistema abriu, mas o Firebase não conectou. Erro: '+String(firebaseErrorMessage(err)).replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div></div>');
+        vb.insertAdjacentHTML('afterbegin','<div class="card mb5" style="border-color:#FECACA;background:#FFF7F7"><div class="ch"><span class="ct" style="color:var(--danger)">⚠️ Sem conexão</span></div><div style="padding:14px 18px;color:var(--mu);font-size:13px">Não foi possível carregar os lançamentos agora. '+String(firebaseErrorMessage(err)).replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div></div>');
       }
     });
 }
@@ -1130,6 +1216,7 @@ function buildVisao(all){
       +'<div class="sc-r"><span>Alim. e Refeição</span><span>'+fmt(t.alim)+'</span></div>'
       +'<div class="sc-r"><span>Motoboy</span><span style="color:var(--warn)">'+fmt(t.moto)+'</span></div>'
       +'<div class="sc-tot" style="border-color:'+c.cor+';color:'+c.cor+'"><span>'+totalLabel+'</span><span>'+fmt(t.total)+'</span></div>'
+      +ultimoLancHtml(all[l])
       +'</div></div>';
   }).join('');
 
@@ -1155,6 +1242,15 @@ function buildVisao(all){
 
   buildPicker('picker-visao','renderVisao');
   buildDiasVisao();
+}
+
+function ultimoLancHtml(dl){
+  var hoje=todayLocal(),ult='';
+  Object.values(dl||{}).forEach(function(e){if(e&&e.data&&e.data<=hoje&&e.data>ult)ult=e.data;});
+  if(!ult)return '<div class="sc-ult atrasado">Nenhum lançamento ainda</div>';
+  var dias=Math.round((new Date(hoje+'T12:00:00')-new Date(ult+'T12:00:00'))/864e5);
+  var txt=dias===0?'hoje':(dias===1?'ontem':'há '+dias+' dias');
+  return '<div class="sc-ult'+(dias>1?' atrasado':'')+'">Último lançamento: '+fmtCaixaD(ult)+' ('+txt+')</div>';
 }
 
 /* ── ANÁLISE DE PERÍODOS ── */
