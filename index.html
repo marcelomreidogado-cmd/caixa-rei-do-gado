@@ -519,7 +519,7 @@ tfoot td{font-size:13px;font-weight:700}
 <script>
 
 
-/* ── FIREBASE AUTH REST + DATABASE REST ── */
+/* ── FIREBASE (SDK compat 10.12.5): login + Realtime Database ── */
 var firebaseConfig={
   apiKey:"AIzaSyDoYFoKnVjtcib0V4yN1Qzvk2B7QrNgiuM",
   authDomain:"motoboy-ddefa.firebaseapp.com",
@@ -1253,18 +1253,6 @@ window.addEventListener('unhandledrejection',function(ev){
 });
 
 /* INIT */
-window.addEventListener('error',function(ev){
-  try{
-    setStatus('Erro no sistema','err');
-    var mc=g('MC');
-    if(mc&&mc.innerHTML.indexOf('Erro no sistema')<0){
-      mc.insertAdjacentHTML('afterbegin','<div class="card mb5" style="border-color:#FECACA;background:#FFF7F7"><div class="ch"><span class="ct" style="color:var(--danger)">⚠️ Erro no sistema</span></div><div style="padding:14px 18px;color:var(--mu);font-size:13px">'+String(ev.message||'Erro desconhecido').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</div></div>');
-    }
-  }catch(e){}
-});
-window.addEventListener('unhandledrejection',function(ev){
-  try{setStatus('Erro no sistema','err');console.error('Promessa rejeitada:',ev.reason);}catch(e){}
-});
 initAuth();
 </script>
 </body>
