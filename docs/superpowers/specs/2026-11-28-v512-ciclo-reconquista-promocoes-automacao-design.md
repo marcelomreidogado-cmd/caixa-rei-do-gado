@@ -45,3 +45,12 @@ Depois dos itens acima, passar por todas as abas com os dados reais e listar o q
 - Ciclo da loja só com clientes que compraram o corte ≥3 vezes; senão 7 dias.
 - Reconquista para no 3º toque sem resposta.
 - O teste do envio automático desliga sozinho depois de 1 semana.
+
+## 5.1 Envio automático — decisões do Marcelo (29/11/2026, 21h30)
+- Começa na **terça 01/12**, nas **3 lojas**, **só a linha Dia a dia** ("sempre com a campanha de dia a dia"). Teste de terça a sábado (01–05/12); termina sozinho no sábado até o Marcelo confirmar. "Inativos": esquecer.
+- A fila (pausada desde 29/11 19h20) volta a funcionar sozinha na terça às 8h, nas 3 lojas: `config/filaPausa` aceita data/hora ("pausada até").
+- Como funciona (reaproveita o que existe, sem filtro paralelo):
+  - Às 9h, o computador que envia pela loja (`uazInst`) monta uma vez por dia (trava na nuvem) com os clientes dos cartões **Dia a dia** de "Para enviar hoje" (pós-venda, repor, trazer de volta, apresentar, boas-vindas — só linha `dia`), até o limite do dia, pela porta única e pelo revisor (`loteUazapi`), agendados para **10h** (`quando`).
+  - Das 9h às 10h a loja vê em Acompanhar → Fila e no topo de Para enviar hoje ("Envio automático de hoje: N mensagens saem às 10h") e tira quem não deve receber (Cancelar, que já existe).
+  - Computador aberto depois das 9h: monta na hora e agenda para 1 h depois; depois das 17h não monta naquele dia.
+  - Liga/desliga por loja em Ajustes → Regras (e o período).
