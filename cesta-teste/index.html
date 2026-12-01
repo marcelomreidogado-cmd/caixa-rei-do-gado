@@ -1238,7 +1238,9 @@ function setSync(estado,msg){ SY.estado=estado; SY.msg=msg||''; var el=document.
   el.className='syncst '+estado; el.title=SY.msg;
   el.textContent=ic+' '+(estado==='ok'?'Nuvem: sincronizado '+(SY.ultima?SY.ultima.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''):estado==='sync'?(SY.msg||'Sincronizando…'):estado==='off'?'Nuvem desligada':estado==='offline'?'Sem internet — alterações guardadas aqui':'Erro na nuvem — clique'); }
 function agendarSync(ms){ if(!syncAtivo()) return; clearTimeout(SY.timer); SY.timer=setTimeout(function(){ sincronizar(); },ms==null?800:ms); }
-async function marcarRev(partes){ var rv=novaRev(), rp={}; (partes||[]).forEach(function(k){ rp[k]=rv; }); /* v5.12.5 economia de banda: diz QUAL parte mudou, para os outros computadores baixarem só ela */
+function revSlot(){ var p=''; try{ p=localStorage.getItem('cesta_pcid')||''; if(!p){ p=Math.random().toString(36).slice(2,7); localStorage.setItem('cesta_pcid',p); } }catch(e){ p='x'; } return String(p).replace(/[.#$\[\]\/\s]/g,'_'); }
+function revPlano(o){ var r={}; Object.keys(o||{}).forEach(function(k){ var v=o[k]; if(v&&typeof v==='object') Object.keys(v).forEach(function(s2){ r[k+'/'+s2]=v[s2]; }); else r[k]=v; }); return r; }
+async function marcarRev(partes){ var rv=novaRev(), rp={}, sl=revSlot(); (partes||[]).forEach(function(k){ rp[k+'/'+sl]=rv; }); /* v5.12.5 economia de banda: diz QUAL parte mudou, para os outros computadores baixarem só ela */
   if(Object.keys(rp).length){ await fb('PATCH','rev_p',rp); SY.revP=Object.assign({},SY.revP||{},rp); } await fb('PUT','rev',rv); SY.meuRev=rv; }
 
 /* envia o que mudou neste computador */
@@ -1296,7 +1298,7 @@ async function receber(ps,forcar){
     if(!l||(l.codigo||'')!==(r.codigo||'')||(l.tipo||'')!==(r.tipo||'')||l.atualizadoEm!==r.atualizadoEm) upd.push(Object.assign({},r,{chave:k,pendente:false})); });
   if(upd.length){ await dbTx('vinculos',function(st){ upd.forEach(function(x){ st.put(x); }); }); mudou=true; }
   }
-  var cfK=ps?ps.filter(function(k){ return k.indexOf('cfg_')===0; }).map(function(k){ return k.slice(4); }):null, cn={}, cl={};
+  var cfK=ps&&ps.indexOf('cfg_*')<0?ps.filter(function(k){ return k.indexOf('cfg_')===0; }).map(function(k){ return k.slice(4); }):null, cn={}, cl={};
   if(!cfK) cn=(await fb('GET','config'))||{}; else for(var ci=0;ci<cfK.length;ci++){ var cv=await fb('GET','config/'+cfK[ci]); if(cv) cn[cfK[ci]]=cv; } (await dbAll('config')).forEach(function(c){ cl[c.k]=c; });
   var cu=[]; Object.keys(cn).forEach(function(k){ if(!CFG_SYNC[k]) return; var l=cl[k]; if(l&&l.pendente) return; var v; try{ v=JSON.parse(cn[k].v); }catch(e){ return; }
     if(!l||JSON.stringify(l.v)!==JSON.stringify(v)) cu.push({k:k,v:v,em:cn[k].em,pendente:false}); });
@@ -1306,7 +1308,7 @@ async function receber(ps,forcar){
     try{ cur=localStorage.getItem(ckC)||''; feito=localStorage.getItem(ckM)||''; }catch(e){}
     if(!/^m[0-9a-z]{8}/.test(cur)||(forcar&&feito!==hoje())){ rn=(await fb('GET','contatos'))||{}; try{ localStorage.setItem(ckM,hoje()); }catch(e){} } /* lista completa: no máximo 1 vez por dia neste computador */
     else { var de='m'+Math.max(0,parseInt(cur.slice(1,9),36)-30*60000).toString(36); rn=(await fb('GET','contatos',undefined,'orderBy=%22%24key%22&startAt=%22'+de+'%22'))||{}; } /* só as mensagens novas */
-    var mx=/^m[0-9a-z]{8}/.test(cur)?cur:''; Object.keys(rn).forEach(function(id){ if(/^m[0-9a-z]{8}/.test(id)&&id>mx) mx=id; }); if(mx&&mx!==cur){ try{ localStorage.setItem(ckC,mx); }catch(e){} } } (await dbAll('contatos')).forEach(function(r){ rl[r.id]=r; });
+    var mx=/^m[0-9a-z]{8}/.test(cur)?cur:''; Object.keys(rn).forEach(function(id){ if(/^m[0-9a-z]{8}/.test(id)&&id>mx) mx=id; }); var capC='m'+(Date.now()+60000).toString(36); if(mx>capC) mx=capC; if(mx&&mx!==cur){ try{ localStorage.setItem(ckC,mx); }catch(e){} } } (await dbAll('contatos')).forEach(function(r){ rl[r.id]=r; });
   var ru=[]; Object.keys(rn).forEach(function(id){ var r=rn[id], l=rl[id]; if(l&&l.pendente) return; if(!l||!!l.excluido!==!!r.excluido||(r.atu||'')!==(l.atu||'')) ru.push(Object.assign({},r,{id:id,pendente:false,chaves:r.chaves||[],produtos:r.produtos||[]})); });
   if(ru.length){ await dbTx('contatos',function(st){ ru.forEach(function(x){ st.put(x); }); }); mudou=true; }
   return mudou; }
@@ -1334,9 +1336,9 @@ async function sincronizar(forcar){
     await primeiraSync();
     var env=await enviarPendentes();
     var rv=await fb('GET','rev');
-    if(forcar||SY.revNuvem===null){ var rp0=(await fb('GET','rev_p'))||{}; mudou=await receber(null,!!forcar); SY.revP=rp0; SY.revNuvem=rv; }
-    else if(rv!==SY.revNuvem){ var rp=(await fb('GET','rev_p'))||{}, ant=SY.revP||{}, ps=Object.keys(rp).filter(function(k){ return rp[k]!==ant[k]; });
-      if(!ps.length&&rv!==SY.meuRev) ps=['imp','vin','con']; /* revisão marcada por um computador com a versão antiga */
+    if(forcar||SY.revNuvem===null){ var rp0=revPlano(await fb('GET','rev_p')); mudou=await receber(null,!!forcar); SY.revP=rp0; SY.revNuvem=rv; }
+    else if(rv!==SY.revNuvem){ var rp=revPlano(await fb('GET','rev_p')), ant=SY.revP||{}, ps=[]; Object.keys(rp).forEach(function(k){ var pt=k.split('/')[0]; if(rp[k]!==ant[k]&&ps.indexOf(pt)<0) ps.push(pt); });
+      if(!ps.length&&rv!==SY.meuRev) ps=['imp','vin','con','cfg_*']; /* revisão marcada por um computador com a versão antiga */
       if(ps.length) mudou=await receber(ps,false); SY.revP=rp; SY.revNuvem=rv; }
     try{ await anulLer(false); }catch(e){} /* v5.9: no máximo a cada 10 min (a 1ª leitura é na abertura) */
     SY.ultima=new Date(); setSync('ok','Última sincronização: '+SY.ultima.toLocaleString('pt-BR'));
@@ -3175,12 +3177,12 @@ function chaveTempo(){ return Date.now().toString(36).padStart(9,'0')+Math.rando
 function idAba(){ return AV.meu||(AV.meu=String(S.sync.computador||'pc').replace(/[.#$\[\]\/\s]/g,'_').slice(0,40)+'_'+Math.random().toString(36).slice(2,7)); }
 async function avisarMudanca(ev){ if(!syncAtivo()) return; var k=chaveTempo(); AV.vistos[k]=1; try{ await fb('PUT','eventos/'+k,Object.assign({pc:idAba(),em:new Date().toISOString()},ev)); }catch(e){} }
 function avAoVivo(){ return !!(AV.es&&AV.es.readyState===1); }
-function avLigar(){ if(!syncAtivo()||typeof EventSource==='undefined') return; if(AV.es&&AV.es.readyState!==2) return; if(!AV.desde) AV.desde=chaveTempo();
+function avLigar(){ if(!syncAtivo()||typeof EventSource==='undefined') return; if(AV.es&&AV.es.readyState!==2) return; if(!AV.desde){ var dz=''; try{ dz=localStorage.getItem('cesta_av_desde_'+S.sync.raiz)||''; }catch(e){} AV.desde=(/^[0-9a-z]{9}/.test(dz)&&Date.now()-parseInt(dz.slice(0,9),36)<12*3600e3)?dz:chaveTempo(); }
   var es; try{ es=new EventSource(fbUrl('eventos','orderBy=%22%24key%22&startAt=%22'+AV.desde+'%22')); }catch(e){ return; } AV.es=es;
   var on=function(ev){ var d; try{ d=JSON.parse(ev.data); }catch(e){ return; } if(!d) return; var its=[];
     if(d.path==='/'){ if(d.data&&typeof d.data==='object') Object.keys(d.data).forEach(function(k){ its.push([k,d.data[k]]); }); }
     else { var p=d.path.split('/').filter(Boolean); if(p.length===1&&d.data&&typeof d.data==='object') its.push([p[0],d.data]); }
-    its.sort(function(a,b){ return a[0]<b[0]?-1:1; }).forEach(function(x){ if(AV.vistos[x[0]]) return; AV.vistos[x[0]]=1; if(x[0]>AV.desde) AV.desde=x[0]; try{ tratarEvento(x[1]); }catch(e){} }); };
+    its.sort(function(a,b){ return a[0]<b[0]?-1:1; }).forEach(function(x){ if(AV.vistos[x[0]]) return; AV.vistos[x[0]]=1; if(x[0]>AV.desde){ AV.desde=x[0]; try{ localStorage.setItem('cesta_av_desde_'+S.sync.raiz,AV.desde); }catch(e){} } try{ tratarEvento(x[1]); }catch(e){} }); };
   es.addEventListener('put',on); es.addEventListener('patch',on);
   ['auth_revoked','cancel'].forEach(function(n){ es.addEventListener(n,function(){ try{ es.close(); }catch(e){} AV.es=null; renovarToken().then(function(){ setTimeout(avLigar,1000); }); }); });
   es.onerror=function(){ if(es.readyState===2){ AV.es=null; setTimeout(avLigar,20000); } }; }
@@ -3200,7 +3202,8 @@ async function tratarEvento(e){ if(!e||e.pc===idAba()) return;
   else if(e.t==='usu'){ await carregarUsuarios(); render(); }
   else if(e.t==='vinc'){ clearTimeout(AV.vTmr); AV.vTmr=setTimeout(function(){ sincronizar(); },1500); }
   else if(e.t==='entrada'){ nvAgendar(e.loja); }
-  else if(e.t==='fila'&&e.loja){ if(uazInst(e.loja)) setTimeout(function(){ processarFila(e.loja); },400); if(abaVista()==='fila'){ await carregarFila(); avRender(); } else if(abaVista()==='acompanhar'){ await carregarFila(); renderLivre(function(){ return abaVista()==='acompanhar'; }); } } }
+  else if(e.t==='fila'&&e.loja){ if(uazInst(e.loja)) setTimeout(function(){ processarFila(e.loja); },400); if(FM.espera) delete FM.espera[e.loja]; if(/^(fila|acompanhar)$/.test(abaVista())) filaTelaAgendar(); }
+function filaTelaAgendar(){ if(FM.telaTmr) return; var esp=Math.max(500,60000-(Date.now()-(FM.carregadaEm||0))); FM.telaTmr=setTimeout(async function(){ FM.telaTmr=null; if(document.visibilityState!=='visible') return; var v=abaVista(); if(!/^(fila|acompanhar)$/.test(v)) return; await carregarFila(); if(v==='fila') avRender(); else renderLivre(function(){ return abaVista()==='acompanhar'; }); },esp); } /* v5.12.6: economia de banda */ }
 async function puxarContato(id){ var r=await fb('GET','contatos/'+id); if(!r) return; var l=(S.contatos||[]).filter(function(x){ return x.id===id; })[0]; if(l&&l.pendente) return;
   var rec=Object.assign({},r,{id:id,pendente:false,chaves:r.chaves||[],produtos:r.produtos||[]}); await dbTx('contatos',function(st){ st.put(rec); });
   var ix=(S.contatos||[]).indexOf(l); if(ix>=0) S.contatos[ix]=rec; else (S.contatos=S.contatos||[]).push(rec); }
@@ -3412,15 +3415,16 @@ async function filaPegar(l,id){ var path='fila/'+l+'/'+id, u=fbUrl(path), r, et,
 async function filaConcluir(l,id,it,st,info,res){ var fim=Object.assign({},it,{st:st,fim:new Date().toISOString(),info:info||'',res:res||null}); delete fim.sg;
   try{ await fb('PATCH','fila_feita/'+l+'/'+hoje(),(function(){ var o={}; o[id]=fim; return o; })()); await fb('DELETE','fila/'+l+'/'+id); }catch(e){} }
 async function filaVoltar(l,id,info){ try{ await fb('PATCH','fila/'+l+'/'+id,{st:'aguardando',envio:null,aviso:info||''}); }catch(e){} }
+function filaEsperar(l,sig,q,ids){ var ag=Date.now(), ate=ag+3*60000; (ids||[]).forEach(function(k){ var x=q[k]; if(x&&x.quando){ var tq=Date.parse(x.quando); if(tq>ag&&tq<ate) ate=tq; } }); (FM.espera||(FM.espera={}))[l]={sig:sig,ate:ate}; }
 async function processarFila(l){ var inst=uazInst(l); if(!inst||FM.rodando[l]||!syncAtivo()||!S.model) return; FM.rodando[l]=true; if(FM.ffCache) FM.ffCache[l]=null;
   var cfg=uazCfg(), iMin=Math.max(5,parseInt(cfg.intMin)||20), iMax=Math.max(iMin,parseInt(cfg.intMax)||45), feitos=0, jaHoje=-1;
   try{ for(var volta=0;volta<FM.FILA_MAX;volta++){
       if(filaPausada(l)||travado(l)) break;
       if(foraDoHorario()){ FM.aviso=FM.aviso||{}; FM.aviso[l]='fora do horário de envio (seg a sáb, '+JANELA.ini+'h às '+JANELA.fim+'h) — a fila espera'; break; }
-      var q0=await fb('GET','fila/'+l,undefined,'shallow=true')||{}; if(!Object.keys(q0).length) break;
+      var q0=await fb('GET','fila/'+l,undefined,'shallow=true')||{}; if(!Object.keys(q0).length) break; var sigQ=Object.keys(q0).sort().join(','), espQ=(FM.espera||{})[l]; if(espQ&&espQ.sig===sigQ&&Date.now()<espQ.ate) break; /* v5.12.6: nada mudou na fila e nada podia sair: espera sem baixar tudo de novo */
       var limAt=false; try{ jaHoje=await enviadosHoje(l); limAt=jaHoje>=tetoDia(l); }catch(e){ limAt=null; }
       var q=await fb('GET','fila/'+l)||{}, ids=Object.keys(q).filter(function(k){ return q[k]&&(q[k].st==='aguardando'||q[k].st==='enviando'); }).sort();
-      if(limAt!==false&&!ids.some(function(k){ return semTetoIt(q[k])&&q[k].st==='aguardando'; })){ FM.aviso=FM.aviso||{}; FM.aviso[l]=limAt===null?'não consegui conferir o limite do dia — a fila espera':'limite de '+tetoDia(l)+' mensagens hoje atingido — o resto espera'; break; }
+      if(limAt!==false&&!ids.some(function(k){ return semTetoIt(q[k])&&q[k].st==='aguardando'; })){ FM.aviso=FM.aviso||{}; FM.aviso[l]=limAt===null?'não consegui conferir o limite do dia — a fila espera':'limite de '+tetoDia(l)+' mensagens hoje atingido — o resto espera'; filaEsperar(l,sigQ,q,ids); break; }
       var agoraMs=Date.now(), id=null;
       for(var a=0;a<ids.length;a++){ var x=q[ids[a]];
         if(x.st==='enviando'){ if(agoraMs-Date.parse((x.envio&&x.envio.em)||x.criado)>10*60e3) await filaConcluir(l,ids[a],x,'verificar','o envio foi interrompido no meio (computador fechado?) — confira no WhatsApp antes de reenviar'); continue; }
@@ -3431,7 +3435,7 @@ async function processarFila(l){ var inst=uazInst(l); if(!inst||FM.rodando[l]||!
         var lnX=x.sg&&(x.sg.linha||x.sg.lnOf); if(lnX&&!LINHAS_MSG[lnX]){ await filaConcluir(l,ids[a],x,'pulado','linha desconhecida ('+lnX+')'); continue; }
         if(lnX&&!linhaLiberada(lnX).ok){ var nqX=new Date(linhaProxDia(lnX,agoraMs)).toISOString(); try{ await fb('PATCH','fila/'+l+'/'+ids[a],{quando:nqX,aviso:LINHAS_MSG[lnX].nome+': '+linhaLiberada(lnX).motivo+' — espera até '+quandoBR(nqX)}); }catch(e){} continue; } /* Task 3: linha fora do dia volta para a fila até o próximo dia liberado (não é pulada); a validade é conferida antes (revisão M-3) */
         id=ids[a]; break; }
-      if(!id){ if(limAt!==false){ FM.aviso=FM.aviso||{}; FM.aviso[l]=limAt===null?'não consegui conferir o limite do dia — a fila espera':'limite de '+tetoDia(l)+' mensagens hoje atingido — o resto espera'; } break; }
+      if(!id){ filaEsperar(l,sigQ,q,ids); if(limAt!==false){ FM.aviso=FM.aviso||{}; FM.aviso[l]=limAt===null?'não consegui conferir o limite do dia — a fila espera':'limite de '+tetoDia(l)+' mensagens hoje atingido — o resto espera'; } break; }
       var st0; try{ st0=await uazStatus(inst); }catch(e){ st0={ok:false,status:e.message}; } if(!st0.ok){ RT.estado[l]='caiu'; try{ vigiarConexao((function(){ var o={}; o[l]={cfg:true,envia:true,ok:false,status:st0.status,motivo:st0.motivo,logado:st0.logado}; return o; })()); }catch(e){} break; }
       var it=await filaPegar(l,id); if(!it) continue;
       if(!S.model){ await filaVoltar(l,id,'base recarregando'); break; } var c=S.model.clientes[it.chave];
@@ -4486,7 +4490,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.12.5', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.12.6', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ var n=+((S.pmsg||{}).dias)||14; return [7,14,30].indexOf(n)<0?14:n; }
 function pmsgLojas(){ var L=envLojaAtual(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
