@@ -4,6 +4,11 @@ Caixa diário e controle de PIX das lojas do açougue Rei do Gado (Bingen, Corr�
 
 ## Publicação
 - GitHub Pages da branch `main` (https://marcelomreidogado-cmd.github.io/caixa-rei-do-gado/). Push na `main` publica sozinho.
+- **Regra do Marcelo (30/11/2026) — Caixa: melhorias vão para o TESTE; a oficial sobe uma vez só.** Não publicar cada melhoria na versão oficial (gasta leituras/gravações no Firebase).
+  - `teste/index.html` = versão de TESTE do Caixa (https://marcelomreidogado-cmd.github.io/caixa-rei-do-gado/teste/). Todas as melhorias do dia vão só para ela. Ela abre com um **Firebase falso** (bloco "VERSÃO DE TESTE" logo depois dos scripts do SDK): dados fictícios guardados no navegador (`localStorage['caixa_teste_dados_v1']`), entra com qualquer usuário e senha, faixa roxa no topo com "zerar dados de teste". Não lê nem grava nada no Firebase de verdade.
+  - `index.html` (raiz) = versão OFICIAL. Só muda quando o Marcelo fechar o pacote ("pode subir", "fecha o pacote", "terminamos por hoje"): copiar `teste/index.html` por cima de `index.html` num commit só ("Pacote de melhorias <data>"), sem pedir confirmação. O bloco de teste fica inativo fora da pasta `/teste/` (e de `?demo` em localhost), então os dois arquivos são idênticos.
+  - Exceção: erro que trava o uso da oficial pode ser corrigido direto no `index.html` (e repetido no `teste/index.html`).
+  - A Cesta já seguia o mesmo modelo com `cesta-teste/` → `cesta/`.
 
 ## Arquivos
 - `index.html` — Caixa (~80 KB). Abas: Caixa Diário, PIX Loja, PIX Restaurante (`switchTab`). Login com Firebase Auth: a tela pede **usuário** e senha (`emailDeUsuario`: `caixa` → `caixa@reidogado.com.br`; e-mail completo também é aceito).
