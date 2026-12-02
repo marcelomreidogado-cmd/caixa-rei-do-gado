@@ -1534,7 +1534,7 @@ function histAdd(c,msgs){ if(!c||!msgs||!msgs.length) return 0; var K=histK(c), 
   if(!Object.keys(f).length) delete HI.fila[K];
   if(n){ salvarFilaHist(); clearTimeout(HI.timer); HI.timer=setTimeout(enviarHist,1500); } return n; }
 async function enviarHist(){ if(!syncAtivo()||HI.enviando) return; HI.enviando=true;
-  try{ var ks=Object.keys(HI.fila); for(var i=0;i<ks.length;i++){ var K=ks[i], f=HI.fila[K]; if(f&&Object.keys(f).length){ await fb('PATCH','hist/'+K,f); avisarMudanca({t:'hist',K:K}); } delete HI.fila[K]; salvarFilaHist(); } }
+  try{ var ks=Object.keys(HI.fila); for(var i=0;i<ks.length;i++){ var K=ks[i], f=HI.fila[K]; if(f&&Object.keys(f).length){ await fb('PATCH','hist/'+K,f); var fIds=Object.keys(f); avisarMudanca(fIds.length<=40?{t:'hist',K:K,ids:fIds}:{t:'hist',K:K}); } delete HI.fila[K]; salvarFilaHist(); } }
   catch(e){ clearTimeout(HI.timer); HI.timer=setTimeout(enviarHist,60000); } finally{ HI.enviando=false; } }
 async function carregarHist(c,forcar){ var K=histK(c); if(HI.ok[K]&&!forcar) return HI.cache[K]||{};
   if(syncAtivo()){ try{ var d=await fb('GET','hist/'+K)||{}, alt=histKs(c); for(var i=0;i<alt.length;i++){ var da=await fb('GET','hist/'+alt[i]); if(da) d=Object.assign({},da,d); }
@@ -3186,7 +3186,7 @@ document.addEventListener('focusout',function(e){ if(AV.pend) setTimeout(avRende
   var ev1=e.target&&e.target.closest&&e.target.closest('.env[data-envctx]'), cx1=ev1&&ev1.dataset.envctx, N1=cx1&&ENVC[cx1]; /* Task 3 (N2): o cálculo terminou enquanto a loja digitava: repinta ao sair do campo */
   if(N1&&N1.pintar) setTimeout(function(){ var a=document.activeElement; if(emEdicao(a)&&a.closest&&a.closest('.env[data-envctx]')) return; if(ENVC[cx1]!==N1||!N1.pintar) return; N1.pintar=false; envPintar(cx1); },300); });
 async function tratarEvento(e){ if(!e||e.pc===idAba()) return;
-  if(e.t==='hist'&&e.K){ var c=clientePorK(e.K); if(c){ await carregarHist(c,true); delete c._lg; avRender(); if(document.getElementById('histBox')) try{ pintarHist(c); }catch(x){} if(trCfg().auto!==false) enfileirarAudios(c); } }
+  if(e.t==='hist'&&e.K){ var c=clientePorK(e.K); if(c){ if(Array.isArray(e.ids)&&e.ids.length) await histPuxarIds(c,e.K,e.ids); else await carregarHist(c,true); delete c._lg; avRender(); if(document.getElementById('histBox')) try{ pintarHist(c); }catch(x){} if(trCfg().auto!==false) enfileirarAudios(c); } }
   else if(e.t==='contatos'&&e.ids){ for(var i=0;i<e.ids.length;i++) await puxarContato(e.ids[i]); indexarContatos(); limparSugestoes(); avRender(); }
   else if(e.t==='conv'){ if(e.todos) await cvCarregar(); else if(e.ks) await cvPuxar(e.ks); clearTimeout(AV.cTmr); AV.cTmr=setTimeout(function(){ avRender(); if(S.model) badge('conversas',nConversasNovas()); },300); }
   else if(e.t==='pf'&&e.ks){ await pfPuxar(e.ks); clearTimeout(AV.pTmr); AV.pTmr=setTimeout(avRender,500); }
@@ -3197,6 +3197,10 @@ async function tratarEvento(e){ if(!e||e.pc===idAba()) return;
   else if(e.t==='entrada'){ nvAgendar(e.loja); }
   else if(e.t==='fila'&&e.loja){ if(uazInst(e.loja)) setTimeout(function(){ processarFila(e.loja); },400); if(FM.espera) delete FM.espera[e.loja]; if(/^(fila|acompanhar)$/.test(abaVista())) filaTelaAgendar(); }
 function filaTelaAgendar(){ if(FM.telaTmr) return; var esp=Math.max(500,60000-(Date.now()-(FM.carregadaEm||0))); FM.telaTmr=setTimeout(async function(){ FM.telaTmr=null; if(document.visibilityState!=='visible') return; var v=abaVista(); if(!/^(fila|acompanhar)$/.test(v)) return; await carregarFila(); if(v==='fila') avRender(); else renderLivre(function(){ return abaVista()==='acompanhar'; }); },esp); } /* v5.12.6: economia de banda */ }
+async function histPuxarIds(c,Kn,ids){ if(!syncAtivo()) return; var K=histK(c), cache=HI.cache[K]=HI.cache[K]||{}, pf=HI.fila[K]||{}, novos={}; /* v5.12.7: só as mensagens novas da conversa, não a conversa inteira */
+  for(var i=0;i<ids.length&&i<40;i++){ var id=String(ids[i]||''); if(!id||/[.#$\[\]\/]/.test(id)) continue;
+    try{ var v=await fb('GET','hist/'+Kn+'/'+id); if(v&&!pf[id]&&!(cache[id]&&cache[id].tr&&!v.tr)){ cache[id]=v; novos[id]=v; } }catch(e){} }
+  if(Object.keys(novos).length) cvLocal(c,novos); }
 async function puxarContato(id){ var r=await fb('GET','contatos/'+id); if(!r) return; var l=(S.contatos||[]).filter(function(x){ return x.id===id; })[0]; if(l&&l.pendente) return;
   var rec=Object.assign({},r,{id:id,pendente:false,chaves:r.chaves||[],produtos:r.produtos||[]}); await dbTx('contatos',function(st){ st.put(rec); });
   var ix=(S.contatos||[]).indexOf(l); if(ix>=0) S.contatos[ix]=rec; else (S.contatos=S.contatos||[]).push(rec); }
@@ -4483,7 +4487,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.12.6', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.12.7', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ var n=+((S.pmsg||{}).dias)||14; return [7,14,30].indexOf(n)<0?14:n; }
 function pmsgLojas(){ var L=envLojaAtual(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
