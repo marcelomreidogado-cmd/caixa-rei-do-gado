@@ -37,12 +37,13 @@ async function req(p,met,path,body,qs){ for(var t=1;t<=4;t++){ try{ await renova
       var tx=await r.text(); nReq++; if(met==='GET') bytes+=tx.length; if(!r.ok) throw new Error('resposta '+r.status+' '+tx.slice(0,120)); return tx?JSON.parse(tx):null; }
     catch(e){ if(t===4) throw e; log('  … tentando de novo ('+e.message+')'); await esperar(1500*t); } } }
 var LOTE=300;
+function comoObjeto(v){ if(!v) return {}; if(Array.isArray(v)){ var o={}; v.forEach(function(x,i){ if(x!==null&&x!==undefined) o[String(i)]=x; }); return o; } return v; } /* o Firebase devolve lista (0,1,2…) como array; para gravar por partes precisa ser objeto */
 async function copiar(path,nivel){ var s=await req(VELHO,'GET',path,undefined,'shallow=true');
   if(s===null) return; if(typeof s!=='object'){ await req(NOVO,'PUT',path,s); return; }
   var ks=Object.keys(s);
   if(ks.length<=60&&nivel<3){ for(var i=0;i<ks.length;i++) await copiar(path+'/'+ks[i],nivel+1); return; }
   var ult=null, n=0; while(true){ var qs='orderBy=%22%24key%22&limitToFirst='+(LOTE+(ult?1:0))+(ult?'&startAt='+encodeURIComponent(JSON.stringify(ult)):'');
-    var v=await req(VELHO,'GET',path,undefined,qs)||{}; var kk=Object.keys(v); if(ult) delete v[ult]; kk=kk.filter(function(k){ return k!==ult; });
+    var v=comoObjeto(await req(VELHO,'GET',path,undefined,qs)); var kk=Object.keys(v); if(ult) delete v[ult]; kk=kk.filter(function(k){ return k!==ult; });
     if(!kk.length) break; await req(NOVO,'PATCH',path,v); n+=kk.length; var cheio=kk.length>=LOTE; ult=kk.slice().sort().pop(); /* a ordem por chave do servidor é igual à ordem de texto para estas chaves */
     if(nivel<=2) log('  '+path.replace(RAIZ+'/','')+': '+n+' de '+ks.length);
     if(!cheio) break; }
