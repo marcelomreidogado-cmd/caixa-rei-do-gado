@@ -1213,10 +1213,11 @@ async function salvarLinha(chaveProd,linha){
 
 /* ---------- SINCRONIZAÇÃO NA NUVEM (Firebase Realtime Database via REST — sem SDK, funciona em file://) ---------- */
 var RAIZ_PROD='cesta_rei_do_gado', RAIZ_TESTE='cesta_rei_do_gado/teste';
-var SYNC_PADRAO={url:'https://motoboy-ddefa-default-rtdb.firebaseio.com',raiz:window.AMB_TESTE?RAIZ_TESTE:RAIZ_PROD,token:'',computador:'',ativo:true};
+var PROJ_CESTA='rei-do-gado-catalogo-2026'; /* v5.13: a Cesta tem projeto próprio no Firebase ("Cesta Rei do Gado"); antes ficava no motoboy-ddefa junto com Caixa e RH */
+var SYNC_PADRAO={url:'https://rei-do-gado-catalogo-2026-default-rtdb.firebaseio.com',raiz:window.AMB_TESTE?RAIZ_TESTE:RAIZ_PROD,token:'',computador:'',ativo:true};
 var CFG_SYNC={filaPausa:1,autoEnvio:1,mesclas:1,mesclasNao:1,linhas:1,msg:1,metaCadastro:1,abc:1,abcInfo:1,regrasContato:1,biblioteca:1,biblioteca4:1,biblioteca5:1,aprendidas:1,nomesProd:1,taxonomia:1,atendentes:1,kits:1,reconquista:1,metaDiaria:1,agente:1}, CHUNK=8000, POLL_MS=30000;
 var SY={estado:'off',msg:'',ultima:null,ocupado:false,timer:null,revNuvem:null,renderPendente:false};
-function lerSync(){ try{ S.sync=Object.assign({},SYNC_PADRAO,JSON.parse(localStorage.getItem('cesta_sync')||'{}')); }catch(e){ S.sync=Object.assign({},SYNC_PADRAO); } if(window.AMB_TESTE&&/motoboy-ddefa/.test(S.sync.url)) S.sync.raiz=RAIZ_TESTE; }
+function lerSync(){ try{ S.sync=Object.assign({},SYNC_PADRAO,JSON.parse(localStorage.getItem('cesta_sync')||'{}')); }catch(e){ S.sync=Object.assign({},SYNC_PADRAO); } if(/motoboy-ddefa/.test(S.sync.url||'')){ S.sync.url=SYNC_PADRAO.url; try{ localStorage.setItem('cesta_sync',JSON.stringify(S.sync)); }catch(e){} } /* v5.13: computador que guardou o endereço antigo passa sozinho para o projeto novo */ if(window.AMB_TESTE&&S.sync.url===SYNC_PADRAO.url) S.sync.raiz=RAIZ_TESTE; }
 function gravarSync(){ try{ localStorage.setItem('cesta_sync',JSON.stringify(S.sync)); }catch(e){} }
 function syncAtivo(){ return !!(S.sync&&S.sync.ativo&&S.sync.url); }
 function novaRev(){ return new Date().toISOString()+'_'+Math.random().toString(36).slice(2,7); }
@@ -3116,7 +3117,7 @@ async function abrirReconectar(l){ var inst=uazLeitura(l); if(!inst) return;
 var DOMINIO_LOGIN='reidogado.com.br';
 function emailDeUsuario(u){ u=String(u||'').trim().toLowerCase(); if(!u) return ''; if(u.indexOf('@')>=0) return u; return u.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9._-]/g,'')+'@'+DOMINIO_LOGIN; }
 function nomeUsuario(email){ email=String(email||''); var i=email.indexOf('@'+DOMINIO_LOGIN); return i>0?email.slice(0,i):email; }
-var AUTH_KEY='AIzaSyDoYFoKnVjtcib0V4yN1Qzvk2B7QrNgiuM', AU={user:null,tok:'',exp:0,tmr:null,espera:null};
+var AUTH_KEY='AIzaSyDvyJR5l2o1N4Qjbhlw-P20YNWrTTWHXHI', AU={user:null,tok:'',exp:0,tmr:null,espera:null};
 function authMock(){ return /^http:\/\/localhost/.test(String((S.sync&&S.sync.url)||''))?S.sync.url.replace(/\/+$/,'')+'/__auth':''; }
 function msgAuth(m){ m=String(m||''); if(/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(m)) return 'Usuário ou senha incorretos.'; if(/EMAIL_EXISTS/.test(m)) return 'Esse usuário já existe.'; if(/WEAK_PASSWORD/.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.'; if(/TOO_MANY/.test(m)) return 'Muitas tentativas. Espere alguns minutos e tente de novo.'; if(/USER_DISABLED/.test(m)) return 'Este login foi desativado.'; if(/TOKEN_EXPIRED|INVALID_REFRESH|USER_NOT_FOUND/.test(m)) return 'Sua sessão expirou. Entre de novo.'; return m; }
 async function authPost(tipo,body){ var mk=authMock(), tok=tipo==='token';
@@ -3144,7 +3145,7 @@ function mostrarLogin(erro){ var el=document.getElementById('telaLogin'); if(!el
     try{ await entrar(em,document.getElementById('lgSenha').value); localStorage.setItem('cesta_auth_ult',em); el.hidden=true; el.innerHTML=''; if(AU.espera){ var r=AU.espera; AU.espera=null; r(); } else location.reload(); }
     catch(x){ er.hidden=false; er.textContent=x.message; b.disabled=false; b.textContent='Entrar'; } };
   setTimeout(function(){ var i=document.getElementById(document.getElementById('lgEmail').value?'lgSenha':'lgEmail'); if(i) i.focus(); },50); }
-async function prepararLogin(){ if(localStorage.getItem('cesta_sem_login')==='1') return; /* só os testes automáticos usam: sem login a nuvem recusa depois que as regras forem fechadas */
+async function prepararLogin(){ try{ if(localStorage.getItem('cesta_proj')!==PROJ_CESTA){ localStorage.removeItem('cesta_auth'); localStorage.setItem('cesta_proj',PROJ_CESTA); } }catch(e){} /* v5.13: login do projeto antigo não vale no novo: pede para entrar de novo uma vez */ if(localStorage.getItem('cesta_sem_login')==='1') return; /* só os testes automáticos usam: sem login a nuvem recusa depois que as regras forem fechadas */
   var a=authSalvo(); if(a&&a.refresh){ AU.user=a.email; if(await renovarToken()) return; if(authSalvo()) return; /* sem internet: segue com o que tem aqui */ }
   return new Promise(function(res){ AU.espera=res; mostrarLogin(); }); }
 function blocoConta(){ var p=meuPapel(), U=PERM.us||{}, ks=Object.keys(U).sort();
@@ -4494,7 +4495,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.12.7', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.13.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ var n=+((S.pmsg||{}).dias)||14; return [7,14,30].indexOf(n)<0?14:n; }
 function pmsgLojas(){ var L=envLojaAtual(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
