@@ -2674,7 +2674,7 @@ var LOJAS_ENVIO=['CORONEL','CORREAS','BINGEN'];
    o computador da loja pega na hora; os outros só depois de 90 s (dá tempo de o da loja pegar). Leitura relê 10 min para trás, para não
    perder item que chegou atrasado. A varredura antiga continua como reserva e o alerta "WhatsApp lido" continua sendo só da varredura.
    Itens tratados com mais de 7 dias saem da entrada (o conteúdo já está em hist). */
-var NV={fn:'https://southamerica-east1-motoboy-ddefa.cloudfunctions.net/cestaEntrada',rodando:false,ult:{},n:0,erro:'',lig:null,ligEm:0};
+var NV={fn:'https://script.google.com/macros/s/AKfycbxsPmMwlVBYSl4FJ-RPyQPw6--8Y5rNcPuPtJQnIy4FLFbkdpEQM2yJkqiGb6a2H62asw/exec',antigos:['https://southamerica-east1-motoboy-ddefa.cloudfunctions.net/cestaEntrada'], /* v5.13.1: leitura na nuvem pelo Google Apps Script (grátis, projeto "Cesta Rei do Gado - leitura na nuvem"); a função antiga do motoboy-ddefa não roda mais no plano grátis */rodando:false,ult:{},n:0,erro:'',lig:null,ligEm:0};
 function nvKey(ms){ return Math.max(0,ms).toString(36).padStart(9,'0'); }
 function nvCursor(l,v){ var k='cesta_nv_'+String(S.sync.raiz||'')+'_'+l; if(v!==undefined){ try{ localStorage.setItem(k,v); }catch(e){} return v; } try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
 function nvLigada(l){ var x=(NV.lig||{})[l]; return !!(x&&x.em); }
@@ -2717,8 +2717,8 @@ async function ligarNuvem(l){ var inf=$('[data-nvinfo="'+l+'"]'), diz=function(h
   try{ var lista=nvLista(await uazReq(inst,'GET','/webhook')); if(!lista){ diz('<span class="pill late">não consegui ler o que já está configurado na Uazapi — nada foi mexido</span>'); return; }
     var ch=await fb('GET','config/entradaChave/'+l); if(!ch||String(ch).length<24){ ch=nvChave(); await fb('PUT','config/entradaChave/'+l,ch); }
     var url=NV.fn+'?loja='+l+'&k='+ch, base=NV.fn+'?loja='+l;
-    var meus=lista.filter(function(w){ return String(w.url).indexOf(base)===0; }), meu=meus[0];
-    var outros=lista.filter(function(w){ return String(w.url).indexOf(NV.fn)!==0; });
+    var ehAnt=function(w){ return (NV.antigos||[]).some(function(a){ return String(w.url).indexOf(a)===0; }); }, meus=lista.filter(function(w){ return String(w.url).indexOf(base)===0||(ehAnt(w)&&String(w.url).indexOf('loja='+l)>0); }), meu=meus[0]; /* o endereço antigo da cesta é trocado pelo novo, não somado */
+    var outros=lista.filter(function(w){ return String(w.url).indexOf(NV.fn)!==0&&!ehAnt(w); });
     var temMsg=function(w){ var e=w.events; return !e||(Array.isArray(e)?e:String(e).split(',')).some(function(x){ return /^messages$/i.test(String(x).trim()); }); };
     if(meu&&meu.url===url&&meu.enabled!==false&&temMsg(meu)){ diz('<span class="pill okp">✔ já estava ligada</span>'); }
     else{ var corpo={url:url,events:['messages'],excludeMessages:['isGroupYes'],enabled:true};
@@ -4488,7 +4488,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.13.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.13.1', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ var n=+((S.pmsg||{}).dias)||14; return [7,14,30].indexOf(n)<0?14:n; }
 function pmsgLojas(){ var L=envLojaAtual(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
