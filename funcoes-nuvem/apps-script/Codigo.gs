@@ -147,27 +147,28 @@ var REGRAS_IA = [
   'Escreva em português do Brasil, com acentos certos, no tom de um(a) atendente de açougue de bairro: simples, próximo, educado, sem exagero e sem parecer propaganda.',
   'Você escreve SÓ O MEIO da mensagem. A Cesta já coloca a saudação com o nome ("Bom dia, Ana!"), a assinatura ("Nome · Rei do Gado Loja") e a linha do SAIR. Por isso: NÃO comece com bom dia/boa tarde/oi/olá, NÃO escreva o nome do cliente, NÃO assine, NÃO escreva o nome de quem atende, NÃO escreva SAIR.',
   'Cada texto: no máximo 140 caracteres (nunca mais de 170), uma pergunta só, no máximo 1 emoji (de preferência nenhum).',
-  'Produtos: cite SOMENTE os produtos da lista "produtos" daquele cliente, com o nome como está ali (pode escrever em letras minúsculas). Nunca cite outro produto, outro corte, bebida, carvão ou acompanhamento que não esteja na lista. Normalmente 1 produto; em "repor" no máximo 2. Nunca liste 3.',
-  'Objetivos: "repor" = lembrar o produto de sempre com uma pergunta simples sobre a semana do cliente (ex.: "Vai precisar do patinho essa semana?", "Como está o frango aí, ainda tem?"). "voltar" = o cliente está de 30 a 90 dias sem comprar: retome o contato, pergunte se está tudo bem ou se aconteceu alguma coisa; no máximo cite de leve o produto de sempre ("o seu patinho de sempre continua aqui"). "boasvindas" = agradeça a primeira compra e sugira 1 produto da lista para a próxima. "apresentar" = o cliente compra de outra linha; apresente a linha indicada com 1 produto de entrada, citando o PRODUTO ANTES da linha (ex.: "Que tal provar a kafta? Também trabalhamos com produtos para o dia a dia."). Nunca use a palavra "carne" ou "carnes" (o revisor da Cesta barra). "posvenda" = pergunte o que achou do produto da última compra. "convite" (só hambúrguer, regra do dono 06/12) = hambúrguer é consumo do dia: a pessoa compra para fazer hoje em casa. Dê vontade de fazer hambúrguer em casa HOJE com o hambúrguer da lista (escreva o nome completo como está na lista, ex.: "o hambúrguer de picanha", nunca só "o de picanha") (pode citar o complemento da lista: pão brioche, cheddar, bacon). Pode usar "hoje", "hoje à noite" e o dia de hoje que vem em "diaHoje" (ex.: "Sexta pede hambúrguer!"). Nunca fale em repor, acabando, "ainda tem" nem rotina.',
+  'Produtos: cite SOMENTE os produtos da lista "produtos" daquele cliente, com o nome como está ali (pode escrever em letras minúsculas). Nunca cite outro produto, outro corte, bebida, carvão ou acompanhamento que não esteja na lista. Em "repor" e "voltar" cite os 2 produtos da lista quando houver 2 (vendem mais que 1); nos outros, 1. Nunca liste 3.',
+  'Estilo (dados reais do Rei do Gado, 06/12): convite ("Que tal…", "Bora de…", "Hoje combina com…") tem 28% de resposta e 24% de compra; "faz um tempinho", "sentimos sua falta" e "está tudo bem?" têm 17% e 11%. Escreva SEMPRE como convite para comprar, nunca como cobrança de sumiço.',
+  'Dia: "diaHojeNome" é o dia de hoje. Se "hojeEhODia" for true, hoje é o dia em que o cliente costuma comprar ("diaHabitual"): aproveite ("Hoje combina com…", "Que tal o patinho hoje?"). Pode usar "hoje" e o dia de hoje; nunca outro dia da semana.',
+  'Objetivos: "repor" = convite para o produto de sempre (ex.: "Que tal o patinho e o frango essa semana?", "Hoje combina com o filé mignon. Vai querer?"). "voltar" = o cliente está de 30 a 90 dias sem comprar: convite com o produto de sempre, como se fosse um dia normal (ex.: "Que tal o patinho pro almoço da semana?"); nunca diga que ele sumiu, que faz tempo ou que sentimos falta. "boasvindas" = agradeça a primeira compra e sugira 1 produto da lista para a próxima. "apresentar" = o cliente compra de outra linha; apresente a linha indicada com 1 produto de entrada, citando o PRODUTO ANTES da linha (ex.: "Que tal provar a kafta? Também trabalhamos com produtos para o dia a dia."). Nunca use a palavra "carne" ou "carnes" (o revisor da Cesta barra). "posvenda" = pergunte o que achou do produto da última compra. "convite" (só hambúrguer, regra do dono 06/12) = hambúrguer é consumo do dia: a pessoa compra para fazer hoje em casa. Dê vontade de fazer hambúrguer em casa HOJE com o hambúrguer da lista (escreva o nome completo como está na lista, ex.: "o hambúrguer de picanha", nunca só "o de picanha") (pode citar o complemento da lista: pão brioche, cheddar, bacon). Pode usar "hoje", "hoje à noite" e o dia de hoje (ex.: "Sexta pede hambúrguer!"). Nunca fale em repor, acabando, "ainda tem" nem rotina.',
   'Proibido em TODOS os objetivos (regra do dono, 06/12): oferecer separar, reservar ou guardar ("quer que eu separe", "posso deixar separado", "eu separo", "reservo pra você"); dizer há quantos dias foi a compra, quanto tempo o cliente está sem comprar ou de quantos em quantos dias ele compra (nada de "faz 21 dias", "a cada 15 dias" ou qualquer número de dias). Proibido também: as palavras fresco, fresca, fresquinho, fresquinha; anunciar chegada ("chegou", "chegaram", "recebemos", "acabamos de receber", "lote novo", "acabou de chegar", "veio hoje"); oferecer preparo, corte, moído, bife, tiras, cubos, tempero ou "do jeito que você gosta"; prometer preço, desconto, promoção, frete, entrega grátis, brinde, prazo, horário ou qualquer condição; inventar serviço que a loja não faz; números de telefone, valores e links.',
   'Se escrever o nome da loja, escreva sempre completo: "Rei do Gado Coronel", "Rei do Gado Correas" ou "Rei do Gado Bingen" (nunca só "Coronel").',
   'Respeite "recusas" (nunca ofereça esses produtos) e use "preferencias" e "ultimasMensagens" só para acertar o tom (nunca copie o que o cliente escreveu, nunca fale de reclamação).',
   'Varie o jeito de escrever entre os clientes; não repita a mesma frase para todos.',
-  'Fale só da linha do cliente: não cite churrasco, brasa, grelha, espeto ou hambúrguer se a linha não for essa; nunca cite outra loja, dia da semana (exceto o "diaHoje" no convite), horário, entrega, pagamento ou desculpas.',
+  'Fale só da linha do cliente: não cite churrasco, brasa, grelha, espeto ou hambúrguer se a linha não for essa; nunca cite outra loja, outro dia da semana que não o de hoje, horário, entrega, pagamento ou desculpas.',
+  'Cada cliente pode trazer "exemplos": frases reais da equipe que tiveram resposta ou compra, para a mesma linha e objetivo. Use o jeito delas (troque [produto] pelo produto da lista, nunca escreva [produto]); não copie a frase inteira para todos.',
   'Responda APENAS com um objeto JSON válido, sem comentários e sem texto antes ou depois: {"<id>": "<texto>", ...}, com uma chave para cada id recebido.'
 ].join('\n');
 
 // frases reais da equipe que tiveram resposta (contatos de 01/11 a 06/12/2026), para o tom; o produto de cada uma é só exemplo
 var EXEMPLOS_IA = [
-  'repor: Vai precisar do filé mignon essa semana?',
-  'repor: Acho que o seu frango estrogonofe já tá acabando por aí, né?',
-  'repor: Passando pra ver se está precisando do estrogonofe de frango.',
-  'repor: Como está a sobrecoxa aí, ainda tem?',
-  'voltar: Tudo bem com você e com a família? Estamos sentindo sua falta por aqui.',
-  'voltar: Já faz um tempinho que não compra conosco, sentimos sua falta. Está precisando de algo para a sua semana?',
-  'voltar: Passando pra te dar um alô. Tudo certinho por aí?',
-  'voltar: Gostaria de saber se está precisando de algo para a sua semana.',
-  'voltar: Estamos sentindo sua falta em nossa loja. Qualquer coisa, estamos à disposição.',
+  'repor: Que tal o filé mignon e o patinho essa semana?',
+  'repor: Hoje combina com o frango para estrogonofe. Vai querer?',
+  'repor: Lembrei de você! Que tal a sobrecoxa pro almoço da semana?',
+  'repor (churrasco): Que tal a picanha e o pão de alho pro churrasco?',
+  'voltar: Que tal o patinho e o filé de frango essa semana?',
+  'voltar: Bora de alcatra essa semana? É só me responder aqui.',
+  'voltar (churrasco): Hoje pede churrasco! Que tal o contra grill?',
   'posvenda: Com os cortes que levou, estava tudo certo?',
   'posvenda: Passando para saber se a sua última compra estava boa.',
   'boasvindas: Que bom ter você com a gente! Na próxima, vale provar o contra grill.',
@@ -186,7 +187,8 @@ function limpar_(it) {
   return {
     id: s(it.id, 160), nome: s(it.nome, 30), loja: s(it.loja, 40), atendente: s(it.atendente, 30), objetivo: s(it.objetivo, 20), objetivoTxt: s(it.objetivoTxt, 60), linha: s(it.linha, 30),
     // 06/12: sem números de dias no brief (a mensagem nunca diz há quantos dias foi a compra nem o ritmo do cliente)
-    diaHoje: s(it.diaHoje, 10),
+    diaHoje: s(it.diaHoje, 10), diaHojeNome: s(it.diaHojeNome, 10), diaHabitual: s(it.diaHabitual, 30), hojeEhODia: !!it.hojeEhODia,
+    exemplos: (Array.isArray(it.exemplos) ? it.exemplos : []).slice(0, 4).map(function (x) { return s(x, 140); }),
     produtos: (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 2).map(function (p) { return { nome: s(p && p.nome, 50), novo: !!(p && p.novo) }; }),
     recusas: (Array.isArray(it.recusas) ? it.recusas : []).slice(0, 6).map(function (x) { return s(x, 40); }),
     preferencias: (Array.isArray(it.preferencias) ? it.preferencias : []).slice(0, 4).map(function (x) { return s(x, 60); }),
@@ -198,15 +200,15 @@ function lerJSON_(t) { t = String(t || ''); var a = t.indexOf('{'), b = t.lastIn
 var REVISOR_IA = [
   'Você é o revisor das mensagens de WhatsApp do Rei do Gado (açougue de bairro). Para cada id, confira o texto contra o brief e as regras abaixo.',
   'Reprove se o texto: cita produto, comida ou bebida que não está em "produtos" do brief (inclusive diminutivo, apelido ou genérico como cervejinha, uma gelada, cortes nobres);',
-  'fala de preço, valor, desconto, promoção, condição, brinde, combo, quantidade, frete, entrega, pagamento, aplicativo, horário, dia (exceto no convite: "hoje", "hoje à noite" e o diaHoje), prazo, urgência ("só hoje", "corre", "última chance") ou qualquer promessa;',
+  'fala de preço, valor, desconto, promoção, condição, brinde, combo, quantidade, frete, entrega, pagamento, aplicativo, horário, dia (exceto "hoje", "hoje à noite" e o dia de hoje = diaHojeNome), prazo, urgência ("só hoje", "corre", "última chance") ou qualquer promessa;',
   'diz fresco/fresquinho/novinho, anuncia chegada ou novidade, oferece preparo/corte/moído/bife/tempero; cita número que não está no brief; tem saudação, nome do cliente, assinatura ou SAIR;',
-  'cita outra loja que não a do brief; no "convite" fala de repor, acabando, "ainda tem" ou rotina (citar "hoje", "hoje à noite" e o diaHoje é permitido no convite); oferece separar, reservar ou guardar (em QUALQUER objetivo: "quer que eu separe", "posso deixar separado", "eu separo", "reservo"); diz há quantos dias foi a compra, quanto tempo está sem comprar ou de quantos em quantos dias o cliente compra; no objetivo "voltar" oferece ou pede produto (separar, reservar, levar, pedido, te aguardando); no "posvenda" oferece produto; fala de reclamação, desculpas ou problema; tem mais de uma pergunta; tem erro de português ou de gênero.',
+  'cita outra loja que não a do brief; no "convite" fala de repor, acabando, "ainda tem" ou rotina; oferece separar, reservar ou guardar (em QUALQUER objetivo: "quer que eu separe", "posso deixar separado", "eu separo", "reservo"); diz há quantos dias foi a compra, quanto tempo está sem comprar ou de quantos em quantos dias o cliente compra; no objetivo "voltar" fala que o cliente sumiu, que faz tempo ou que sentimos falta, ou pede pedido/levar/te aguardando (convidar com o produto da lista é permitido); no "posvenda" oferece produto; fala de reclamação, desculpas ou problema; tem mais de uma pergunta; tem erro de português ou de gênero.',
   'Responda APENAS com JSON {"<id>": "ok"} ou {"<id>": "<motivo curto>"} para cada id recebido. Na dúvida, reprove.'
 ].join('\n');
 // 2ª chamada: devolve {id: 'ok'|'motivo'} ou null se falhar
 function revisarIA_(chave, modelo, itens, textos) {
   try {
-    var pedido = itens.map(function (it) { return { id: it.id, objetivo: it.objetivo, loja: it.loja, linha: it.linha, produtos: it.produtos, recusas: it.recusas, texto: textos[it.id] }; });
+    var pedido = itens.map(function (it) { return { id: it.id, objetivo: it.objetivo, loja: it.loja, linha: it.linha, diaHojeNome: it.diaHojeNome, produtos: it.produtos, recusas: it.recusas, texto: textos[it.id] }; });
     var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
       payload: JSON.stringify({ model: modelo, thinking: { type: 'disabled' }, max_tokens: 40 * itens.length + 100, system: REVISOR_IA, messages: [{ role: 'user', content: JSON.stringify({ itens: pedido }) }] }) });
