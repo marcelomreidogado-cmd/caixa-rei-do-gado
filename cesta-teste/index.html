@@ -2200,6 +2200,74 @@ var SGL_TXT={repor:['Já está na hora de repor {p}? Podemos deixar {tudo} para 
   apresentar:['Você sabia que o {loja} também trabalha com {ln}? Para começar, que tal provar {p}? É só responder que a gente separa.','O {loja} também trabalha com {ln}. Que tal provar {p}? É só responder que a gente separa.'],
   promo:['Hoje tem {p} por {pr}. Quer que a gente separe para você?','Está saindo {p} por {pr}. Podemos separar para você?'],
   noite_hamb:['Que tal um hambúrguer hoje? Podemos separar {p} para você.','Hoje é um bom dia para hambúrguer em casa. Quer que a gente separe {p} para você?']}, SGL_NV=' Se quiser variar, temos também {nv}.';
+/* =================== v5.18 Parte A (06/12/2026): motor fixo por objetivo ===================
+   Dados reais (01/11–06/12): 902 de 972 mensagens de dezembro com "separar", 6 textos para todos, e o pior ("Faz um tempinho que você não aparece
+   por aqui. Quer que a gente já separe X, Y e Z") com 11% em 356 envios; as da equipe 1 a 1, 35,7%. Agora cada objetivo tem a sua lógica:
+   voltar = retomar contato SEM oferecer produto separado (no máx. cita o produto de sempre de leve); repor = 1 produto (no máx. 2), com o ritmo;
+   apresentar/boas-vindas = 1 produto de entrada. Nunca lista de 3. Frases tiradas das mensagens reais da equipe que tiveram resposta
+   (/home/claude/real/contatos.json: "quer que eu separe pra você passar e pegar?", "estamos sentindo sua falta", "tudo bem com você e com a família?",
+   "já faz um tempinho que não compra conosco", "precisando de algo para a sua semana?"…), sem "chegou", fresco nem preparo.
+   Rodízio por cliente e dia; o Painel mostra a resposta por frase (vh = fx:{objetivo}:{id}); a de pior resposta (n≥30) sai sozinha. */
+var SGL_BANCO={
+  repor:[['r1','Faz {d} dias {dseu_p1}. Quer que eu deixe separado pra você passar e pegar?'],['r2','{Seu_p1} já deve estar acabando por aí, né? Quer que eu separe pra você?'],
+    ['r3','Já está na hora de repor {o_p1}? É só me responder aqui que eu deixo separado.'],['r4','Precisando de {p} para a sua semana? Me fala que eu separo.'],
+    ['r5','Posso separar {o_p1} de sempre pra você?'],['r6','Quer que eu separe {o_p1} pra você passar e pegar?'],['r7','Faz {d} dias que você levou {o_p1}. Posso separar de novo?'],
+    ['r8','Como está {o_p1} aí em casa? Se estiver acabando, eu separo pra você.'],['r9','Passando pra lembrar {do_p1} de sempre. Quer que eu reserve pra você?'],
+    ['r10','Vai precisar de {p} essa semana? Se quiser, já deixo separado.'],['r11','Tudo certinho por aí? Se precisar repor {o_p1}, é só me responder.'],
+    ['r12','Quer que eu já reserve {o_p1} pra você?'],['r13','Já faz {d} dias {dseu_p1}. Posso deixar separado pra você?'],['r14','Quer garantir {o_p1} da semana? Me responde aqui que eu separo.'],
+    ['r15','Precisando de {p}? Me fala que eu separo pra você.'],['r16','Bora repor {o_p1}? É só responder que eu separo.'],['r17','Se {o_p1} acabou, me avisa que eu separo pra você.'],
+    ['r18','Tudo bem com você? Quer que eu separe {o_p1} de sempre?'],['r19','Como sempre, {o_p1} está aqui. Quer que eu separe pra você?'],['r20','Faz {d} dias da sua última compra {do_p1}. Separo pra você?']],
+  voltar:[['v1','Faz um tempo que não te vemos por aqui. Aconteceu alguma coisa ou posso te ajudar com algo?'],['v2','Estamos sentindo sua falta por aqui! Está precisando de algo para a sua semana?'],
+    ['v3','Tudo bem com você e com a família? Faz um tempinho que você não aparece. Se precisar de algo, é só me chamar.'],['v4','Passando pra te dar um alô. Sentimos sua falta! Posso te ajudar com alguma coisa?'],
+    ['v5','Tudo certinho por aí? Faz um tempo que você não compra com a gente. Ficou faltando alguma coisa?'],['v6','{Seu_p1} de sempre continua aqui. Se precisar de algo, é só me chamar.'],
+    ['v7','Sentimos sua falta! Teve alguma coisa que a gente possa melhorar?'],['v8','Faz um tempinho que a gente não se fala. Está tudo bem por aí?'],
+    ['v9','Estamos aqui sempre que você precisar. Faz um tempo que não te vemos, está tudo bem?'],['v10','Já faz um tempo que você não passa por aqui. Posso te ajudar com algo para a semana?'],
+    ['v11','{Seu_p1} de sempre continua com a gente. Precisando, é só falar.'],['v12','Faz um tempo que não te vemos. Teve algum problema na última compra?'],
+    ['v13','Estamos sentindo sua falta em nossa loja. Precisando de algo, é só responder aqui.'],['v14','Tudo bem por aí? Se quiser, me conta o que está precisando que eu ajudo.'],
+    ['v15','Faz um tempinho que você não aparece. Está tudo certo por aí?'],['v16','Sentimos sua falta por aqui! Se precisar de algo para a sua semana, é só me chamar.'],
+    ['v17','{Seu_p1} de sempre continua aqui. Faz um tempo que não te vemos, está tudo bem?'],['v18','Já faz um tempo desde a sua última visita. Posso te ajudar com alguma coisa?'],
+    ['v19','Tudo bem com você? Estamos aqui sempre que precisar, é só responder.'],['v20','Faz tempo que a gente não se vê! Precisando de algo para a semana, me chama aqui.']],
+  boasvindas:[['b1','Agradecemos a sua primeira compra! Na próxima, que tal provar {o_p1}?'],['b2','Que bom ter você com a gente! Já provou {o_p1}? Se quiser, separo na próxima.'],
+    ['b3','Boas-vindas ao {loja}! Na próxima compra, vale provar {o_p1}. Quer que eu separe?'],['b4','Ficamos felizes com a sua primeira compra! Que tal provar {o_p1} na próxima?'],
+    ['b5','Agradecemos a preferência! Uma dica para a próxima: {o_p1}. Quer que eu separe?'],['b6','Que bom que você conheceu o {loja}! Na próxima, que tal {o_p1}?'],
+    ['b7','Agradecemos a confiança na primeira compra! Já conhece {o_p1}? Posso separar na próxima.'],['b8','Foi um prazer te atender! Na próxima, vale provar {o_p1}. É só me chamar.'],
+    ['b9','Que bom ter você por aqui! Uma sugestão para a próxima: {o_p1}. Quer conhecer?'],['b10','Agradecemos por escolher o {loja}! Que tal provar {o_p1} na próxima compra?'],
+    ['b11','Gostou da primeira compra? Na próxima, que tal provar {o_p1}?'],['b12','Estamos à disposição sempre que precisar! Na próxima, que tal {o_p1}?']],
+  apresentar:[['a1','O {loja} também trabalha com {ln}. Que tal provar {o_p1}? É só responder que a gente separa.'],['a2','Você sabia que o {loja} também tem {ln}? Para começar, que tal {o_p1}?'],
+    ['a3','Além do que você já leva, temos {ln}. Já provou {o_p1}?'],['a4','Que tal variar um pouco? Temos {ln}, e {o_p1} é uma boa para começar. Quer provar?'],
+    ['a5','Uma sugestão pra você: {o_p1}. Também trabalhamos com {ln}. Quer que eu separe?'],['a6','Também trabalhamos com {ln}. Que tal provar {o_p1} na próxima compra?'],
+    ['a7','Para variar, que tal provar {o_p1}? O {loja} também trabalha com {ln}.'],['a8','Você já provou {o_p1}? É uma boa para conhecer as {ln} do {loja}.'],
+    ['a9','Uma dica: {o_p1}. Se quiser provar, é só responder que eu separo.'],['a10','Que tal conhecer {o_p1}? Se quiser, separo pra você na próxima.'],
+    ['a11','Temos também {ln} aqui no {loja}. Quer provar {o_p1}?'],['a12','Para a próxima compra, uma sugestão diferente: {o_p1}. Posso separar?']]};
+var SGL_FX_N=30, SGL_FX_DIAS=60, SGL_FX_MIN=5, SGLA={k:'',ap:{},st:{}};
+/* resposta por frase (envios pela Uazapi dos últimos 60 dias) e as aposentadas: por objetivo, a de pior resposta entre as que têm n≥30 (com 2+ medidas e 5+ ativas) */
+function sglFxStats(){ var cs=S.contatos||[], k=hoje()+'|'+cs.length+'|'+((cs[cs.length-1]||{}).atu||''); if(SGLA.k===k) return SGLA; var d0=addDias(hoje(),-SGL_FX_DIAS), st={}, ap={};
+  cs.forEach(function(r){ var vh=String(r.vh||''); if(vh.indexOf('fx:')!==0||r.excluido||(r.dia||'')<d0||!/^uazapi/.test(r.tipo||'')) return; try{ if(anulado(r)) return; }catch(e){} var o=st[vh]||(st[vh]={n:0,resp:0}); o.n++; if(r.resp) o.resp++; });
+  Object.keys(SGL_BANCO).forEach(function(ob){ var med=SGL_BANCO[ob].map(function(x){ var vh='fx:'+ob+':'+x[0]; return {vh:vh,o:st[vh]}; }).filter(function(x){ return x.o&&x.o.n>=SGL_FX_N; });
+    if(med.length<2||SGL_BANCO[ob].length-1<SGL_FX_MIN) return; med.sort(function(a,b){ return (a.o.resp/a.o.n)-(b.o.resp/b.o.n); }); var pior=med[0], resto=med.slice(1), tx=resto.reduce(function(s1,x){ return s1+x.o.resp; },0)/Math.max(1,resto.reduce(function(s1,x){ return s1+x.o.n; },0));
+    if(pior.o.resp/pior.o.n<tx) ap[pior.vh]=1; });
+  SGLA={k:k,ap:ap,st:st}; return SGLA; }
+function sglBancoAtivo(obj){ var ap=sglFxStats().ap; return (SGL_BANCO[obj]||[]).filter(function(x){ return !ap['fx:'+obj+':'+x[0]]; }); }
+/* há quantos dias o cliente levou o corte (para "Faz 15 dias do seu patinho"); só entre 7 e 60 */
+function sglDiasDe(c,it){ try{ var e=perfilCliente(c).cortes[corte(it.produto||it.nome)]; if(!e||!e.ultima) return 0; var d=dias(e.ultima,hoje()); return d>=7&&d<=60?d:0; }catch(x){ return 0; } }
+/* frases do sistema (textos fixos e banco): nunca entram no aprendizado da equipe */
+var SGL_SIS=null;
+function ehTextoSistema(t){ if(!SGL_SIS){ SGL_SIS={}; var add=function(x){ var n=rgNorm(String(x||'').replace(/\{\w+\}/g,' ')).replace(/\s+/g,' ').trim(); if(n.length>=12) SGL_SIS[n]=1; };
+    Object.keys(SGL_TXT).forEach(function(k){ SGL_TXT[k].forEach(add); }); Object.keys(SGL_BANCO).forEach(function(k){ SGL_BANCO[k].forEach(function(x){ add(x[1]); }); }); Object.keys(VOZ_AB).forEach(function(k){ add(VOZ_AB[k]); }); add(SGL_NV); }
+  var n=rgNorm(String(t||'').replace(/\{\w+\}/g,' ')).replace(/\s+/g,' ').trim(); if(!n) return false; if(SGL_SIS[n]) return true;
+  return Object.keys(SGL_SIS).some(function(x){ return x.length>=24&&(n.indexOf(x)>=0||x.indexOf(n)>=0&&n.length>=24); }); }
+/* a mensagem pelo banco: rodízio por cliente e dia entre as frases ativas do objetivo; a 1ª que cabe em 200 e passa no revisor */
+function sglBancoMontar(c,cv,sg,linha,obj,hb,xo,fr){ var p1=hb[0]; if(!p1) return null; var fm=fem(p1.produto)||fem(String(p1.nome||'').toUpperCase()), t=fr[1];
+  var d=/\{d\}/.test(t)?sglDiasDe(c,p1):0; if(/\{d\}/.test(t)&&!d) return null;
+  var cita=/\{(p|p1|o_p1|do_p1|dseu_p1|seu_p1|Seu_p1)\}/.test(t), k=/\{p\}/.test(t)&&obj==='repor'?Math.min(2,hb.length):1, sel=hb.slice(0,k);
+  var vars={p:listaPT(sel.map(function(y){ return y.nome; })),p1:p1.nome,o_p1:(fm?'a ':'o ')+p1.nome,do_p1:(fm?'da ':'do ')+p1.nome,seu_p1:(fm?'sua ':'seu ')+p1.nome,Seu_p1:(fm?'Sua ':'Seu ')+p1.nome,dseu_p1:(fm?'da sua ':'do seu ')+p1.nome,d:d?String(d):'',ln:SGL_LN[linha]||'',pr:xo.pr||''};
+  var r=comporMsg(cv,{corpo:t,seed:c.chave+'|'+hoje()+'|'+linha+'|'+obj,vars:vars}), txt=textoFinal(r.txt,{itens:sel});
+  if(tamMsg(txt)>LIMITE_MSG||RE_FRESCO.test(txt)||/\{\w+\}/.test(txt)) return null; var rv=[]; try{ rv=revisarMsg(txt,cv,Object.assign({},sg,{itens:sel})); }catch(e){ rv=['?']; } if(rv.length) return null;
+  if(outraLinhaMsg(linha,{itens:sel},txt)) return null;
+  return {t:t,itens:sel,txt:txt,at:r.atendente,ok:true,vh:'fx:'+obj+':'+fr[0],cita:cita,voz:{fonte:'banco',id:fr[0]}}; }
+function sglBanco(c,cv,sg,linha,obj,hb,xo,todas){ var fs=sglBancoAtivo(obj); if(!fs.length) return null; var n=fs.length, i0=hashN(c.chave+'|'+hoje()+'|'+obj+(xo&&xo.rg?'|rg'+xo.rg:''))%n;
+  for(var a=0;a<n;a++){ var x=null; try{ x=sglBancoMontar(c,cv,sg,linha,obj,hb,xo||{},fs[(i0+a)%n]); }catch(e){ x=null; } if(!x) continue; if(todas) todas.push(x); else return x; }
+  return null; }
 /* linhas que o cliente compra de verdade: 2+ dias de compra de carne da linha nos últimos 180 dias */
 function perfilLinhas(c){ var k=hoje()+'|'+pfVer(); if(c._plk===k&&c._pl) return c._pl.slice(); var d0=addDias(hoje(),-180), dl={};
   (c.cestaArr||[]).forEach(function(e){ if(papelOferta(e)!=='principal') return; linhasDoProduto(e).forEach(function(ln){ var o=dl[ln]||(dl[ln]={}); (e.datasArr||[]).forEach(function(d){ if(d>=d0) o[d]=1; }); }); });
@@ -2217,10 +2285,11 @@ function sgLinha(c,linha,obj,loja,ces,xo){ xo=xo||{}; loja=loja||c.loja||''; ces
   var cv=c; if(loja&&loja!==c.loja){ cv=Object.create(c); cv.loja=loja; } /* assinatura e {loja} da loja da campanha */
   var its=ces.itens, cruz=obj==='apresentar'||obj==='boasvindas', nv=cruz||obj==='promo'?[]:its.filter(function(x){ return x.novo; }).slice(0,1), hb=cruz?its.slice(0,3):its.filter(function(x){ return !x.novo; });
   if(!hb.some(function(x){ return papelOferta(x.chave)==='principal'; })){ hb=its.slice(0,3); nv=[]; } /* sem habitual de carne livre: a novidade vai na frente */
+  if(SGL_BANCO[obj]) nv=[]; /* v5.18: objetivos do banco = 1 produto (no máx. 2 em repor), nunca a novidade junto */
   var rg=xo.rg||0, xo0=rg?Object.assign({},xo,{rg:0}):xo, pick=sglEscolher(c,cv,sg,linha,obj,hb,nv,xo0,false); /* pente fino I9: a mensagem padrão é sempre a mesma de antes (sem "Outra versão") */
   if(rg&&pick&&!pick.fb){ var vs=sglVersoes(c,cv,sg,linha,obj,hb,nv,xo0,pick), j=rg%vs.length; pick=vs[j]; sg.nVersoes=vs.length; sg.versao=j+1; } /* "Outra versão" = a próxima versão diferente (volta para a 1ª depois da última) */
   if(!pick){ sg.semTema='sem produto para citar'; return sg; }
-  sg.itens=pick.itens; sg.mensagem=pick.txt; sg.atendente=pick.at; sg.vtxt=pick.t; sg.voz=pick.voz||{fonte:'reserva'}; sg.vh='linha:'+linha+':'+obj+'|'+hashN(pick.t); sg.variante='linha:'+linha+':'+obj;
+  sg.itens=pick.itens; sg.mensagem=pick.txt; sg.atendente=pick.at; sg.vtxt=pick.t; sg.voz=pick.voz||{fonte:'reserva'}; sg.vh=pick.vh||('linha:'+linha+':'+obj+'|'+hashN(pick.t)); sg.variante='linha:'+linha+':'+obj; sg.redator='fixo';
   sg.ofertas=pick.itens.map(function(y){ return {chave:y.chave,produto:y.produto,linha:linha,novo:!!y.novo}; }); return sg; }
 /* pente fino M8: "tudo" só com 2+ produtos; com 1, "o seu"/"a sua" pelo gênero. O texto guardado (vh, agente) continua o de antes ("tudo separado") */
 function sglTudo(hb,k){ if(k>1) return 'tudo separado'; var p1=hb[0], fm=p1?(fem(p1.produto)||fem(String(p1.nome||'').toUpperCase())):false; return fm?'a sua separada':'o seu separado'; }
@@ -2230,8 +2299,9 @@ function sglReserva(c,cv,sg,linha,obj,hb,nv,xo,t,k,w){ var sel=hb.slice(0,k).con
   if(tamMsg(txt)>LIMITE_MSG) return null; var rv=[]; try{ rv=revisarMsg(txt,cv,Object.assign({},sg,{itens:sel})); }catch(e){ rv=['?']; }
   return {t:t.replace(/\{tudo\}/g,'tudo separado'),itens:sel,txt:txt,at:r.atendente,ok:!rv.length}; }
 /* a escolha de antes: a voz da equipe primeiro; o texto fixo é a reserva (o revisor barrou: tenta com menos itens; nenhum passou: o 1º, e a porta mostra o motivo) */
-function sglEscolher(c,cv,sg,linha,obj,hb,nv,xo){ var ts=SGL_TXT[obj]||SGL_TXT.repor, i0=hashN(c.chave+'|'+linha+'|'+obj+(xo.rg?'|rg'+xo.rg:''))%ts.length, pick=null, fb=null;
-  try{ pick=vozTentar(c,cv,sg,linha,obj,hb,nv,xo||{}); }catch(e){ pick=null; } /* Task 3b: a voz da equipe primeiro; o texto fixo é a reserva */
+function sglEscolher(c,cv,sg,linha,obj,hb,nv,xo){ var ts=SGL_TXT[obj]||SGL_TXT.repor, i0=hashN(c.chave+'|'+linha+'|'+obj+(xo.rg?'|rg'+xo.rg:''))%ts.length, pick=null, fb=null, bco=!!SGL_BANCO[obj];
+  if(bco){ pick=sglBanco(c,cv,sg,linha,obj,hb,xo||{}); if(!pick) hb=hb.slice(0,1); } /* v5.18: banco por objetivo; sem frase válida, a reserva antiga com 1 produto só */
+  else { try{ pick=vozTentar(c,cv,sg,linha,obj,hb,nv,xo||{}); }catch(e){ pick=null; } } /* Task 3b: a voz da equipe primeiro; o texto fixo é a reserva */
   for(var a=0;a<ts.length&&!pick;a++){ var t=ts[(i0+a)%ts.length];
     for(var k=Math.min(hb.length,3);k>=1&&!pick;k--){ for(var w=nv.length;w>=0&&!pick;w--){ var cand=sglReserva(c,cv,sg,linha,obj,hb,nv,xo,t,k,w);
       if(cand){ if(cand.ok) pick=cand; else if(!fb) fb=Object.assign(cand,{fb:true}); } } } }
@@ -2239,7 +2309,8 @@ function sglEscolher(c,cv,sg,linha,obj,hb,nv,xo){ var ts=SGL_TXT[obj]||SGL_TXT.r
 /* pente fino I9: as versões diferentes para "Outra versão" — a padrão primeiro, depois as outras frases da equipe e os outros textos de reserva (só as que o revisor aprova) */
 function sglVersoes(c,cv,sg,linha,obj,hb,nv,xo,pad){ var out=[pad], vis={}, nk=function(x){ return normEdit(String(x.txt||'').split('\n')[0]); }; vis[nk(pad)]=1;
   var add=function(x){ if(!x||!x.ok&&x.ok!==undefined) return; var q=nk(x); if(vis[q]) return; vis[q]=1; out.push(x); };
-  var vz=[]; try{ vozTentar(c,cv,sg,linha,obj,hb,nv,Object.assign({},xo,{todas:vz})); }catch(e){ vz=[]; } vz.forEach(add);
+  var vz=[]; if(SGL_BANCO[obj]) sglBanco(c,cv,sg,linha,obj,hb,xo,vz); else { try{ vozTentar(c,cv,sg,linha,obj,hb,nv,Object.assign({},xo,{todas:vz})); }catch(e){ vz=[]; } } vz.forEach(add);
+  if(SGL_BANCO[obj]&&out.length>1) return out.slice(0,8); /* v5.18: com o banco, as versões são as frases do banco */
   var ts=SGL_TXT[obj]||SGL_TXT.repor; ts.forEach(function(t){ var achou=null; for(var k=Math.min(hb.length,3);k>=1&&!achou;k--){ for(var w=nv.length;w>=0&&!achou;w--){ var cd=sglReserva(c,cv,sg,linha,obj,hb,nv,xo,t,k,w); if(cd&&cd.ok) achou=cd; } } add(achou); });
   return out.slice(0,8); }
 /* =================== Task 3b (26/11/2026): a voz da equipe nas mensagens por linha ===================
@@ -2300,7 +2371,7 @@ function vozFonte(){ var a=S.cfg.aprendidas||{}; if(a.voz&&Array.isArray(a.voz.o
 function vozBase(linha,obj){ var a=S.cfg.aprendidas||{}, V=vozFonte(), an=vozAnulH(), ex=a.excl||{}, k=[a.data||'',(V.of||[]).length,(V.fe||[]).length,Object.keys(ex).length,VZ.ak,agCfg().dia||'',regras().chegadaAuto?1:0].join('|');
   if(VZ.k!==k){ VZ.k=k; VZ.base={}; } var bk=linha+'|'+obj; if(VZ.base[bk]) return VZ.base[bk];
   var cat=obj==='promo'?'sem_produto':'produto', novo=/^(apresentar|boasvindas|promo)$/.test(obj), semCheg=!regras().chegadaAuto; /* regrasContato.chegadaAuto=false: nada de "Chegou/Acabamos de receber" da equipe */
-  var of=(V.of||[]).filter(function(x){ var t=x&&x.t; if(!t||x.cat!==cat||ex[x.h]||an[x.h]||an['t:'+rgNorm(t)]||!vozTextoOk(t)||RE_POSV_TXT.test(t)||RE_PREP_TXT.test(t)||semCheg&&anunciaChegada(t)) return false; /* preparo só pelo motor (formas da cesta do cliente) */
+  var of=(V.of||[]).filter(function(x){ var t=x&&x.t; if(!t||ehTextoSistema(t)||x.cat!==cat||ex[x.h]||an[x.h]||an['t:'+rgNorm(t)]||!vozTextoOk(t)||RE_POSV_TXT.test(t)||RE_PREP_TXT.test(t)||semCheg&&anunciaChegada(t)) return false; /* preparo só pelo motor (formas da cesta do cliente) */
       if(novo) return !RE_APR_ROTINA.test(t)&&!RE_V_REPOR.test(t)&&!RE_V_VOLTA.test(t)&&(obj!=='promo'||(!RE_V_NOVO.test(t)&&RE_V_OFERTA.test(t)));
       return !RE_V_NOVO.test(t)&&(obj==='voltar'||!RE_V_VOLTA.test(t)); })
     .map(function(x){ var w=(x.score||0.2)*(1+((x.ln||{})[linha]?0.5:0))*(1+((x.ob||{})[obj]?0.5:0))*((obj==='apresentar'||obj==='boasvindas')&&RE_V_NOVO.test(x.t)?1.3:1); return {x:x,w:w}; })
@@ -4029,7 +4100,7 @@ function pvCarneUltima(c){ var m=S.model, cs=c&&c.compras||[]; if(!cs.length||!m
 var RE_POSV_TXT=/como ficou|o que achou|gostou\b/i;
 /* frases aprendidas que só fazem sentido para quem já tem rotina com a loja */
 var RE_APR_ROTINA=/mesma quantidade|mesmo hor[aá]rio|de sempre|seu pedido|o pedido de|como sempre|como na semana passada|(dentro )?do padr[aã]o que voc[eê] gosta/i; /* revisão final: "Dentro do padrão que você gosta" também é frase de rotina */
-function aprOk(x,c,sit){ if(!x||!x.t) return false; if(RE_FRESCO.test(x.t)||lojaSemRei(x.t)) return false; if(RE_APR_ROTINA.test(x.t)&&(/^(sem_cesta|reativar_inativo|novo|posvenda)$/.test(sit)||!c||(c.nCompras||c.compras&&c.compras.length||0)<4)) return false; return true; }
+function aprOk(x,c,sit){ if(!x||!x.t) return false; if(ehTextoSistema(x.t)) return false; /* v5.18 */ if(RE_FRESCO.test(x.t)||lojaSemRei(x.t)) return false; if(RE_APR_ROTINA.test(x.t)&&(/^(sem_cesta|reativar_inativo|novo|posvenda)$/.test(sit)||!c||(c.nCompras||c.compras&&c.compras.length||0)<4)) return false; return true; }
 function ehCarnePrep(p){ var nm=p&&(p.produto||p.nome)||''; if(!p||!carneFresca(p)||ehHamb(nm)) return false; if(tipoPreparo(nm,p.chave)) return true; return !/KAFTA|ALMONDEGA|BIFE|DESFIAD|ISCA|COXINHA|ESPETO|ROCAMBOLE|ESTROGONOF|MOID|HAMB|BACON|CORACAO|MEDALH|^LING\b|LINGUICA|SALAME|SALMAO|PEIXE|PORCHETTA/.test(rgNorm(nm)); }
 /* REI DO GADO (Marcelo, 20/11/2026): OFERECER = só as formas que estão na cesta do próprio cliente (o que ele compra: moído, bife,
    estrogonofe de patinho/alcatra, medalhão…). FAZER = o que o cliente pedir (picanha em tiras, cubos…): a loja corta, mas não oferece.
@@ -4783,7 +4854,7 @@ function pnGrupo(x,tab){ var r=x.r;
   if(tab==='obj') return [x.obj,PM_OBJ[x.obj]||'Outros'];
   if(tab==='linha') return [x.linha||'-',LINHAS_MSG[x.linha]?LINHAS_MSG[x.linha].nome:'Sem linha'];
   if(tab==='prod') return x.prod?[corte(x.prod),tituloProd(corte(x.prod))]:['-','(sem produto)'];
-  if(tab==='texto'){ var t=String(r.vtxt||'').trim(); return r.vh?[r.vh,t||String(r.msg||'').replace(/\s+/g,' ').slice(0,90)]:t?['t:'+t,t]:['-','Escrito pela loja (sem modelo)']; }
+  if(tab==='texto'){ var t=String(r.vtxt||'').trim(); if(/^fx:/.test(r.vh||'')) return [r.vh,fxRotulo(r.vh,t)]; return r.vh?[r.vh,t||String(r.msg||'').replace(/\s+/g,' ').slice(0,90)]:t?['t:'+t,t]:['-','Escrito pela loja (sem modelo)']; }
   if(tab==='atend') return r.atendente?[r.atendente+'|'+x.loja,r.atendente+' · '+tituloProd(x.loja)]:['-','(sem nome)'];
   if(tab==='origem') return r.auto?['auto','Envio automático']:['outro','Demais envios'];
   if(tab==='camp'){ var cp=String(r.campanha||''), p=cp.split(':');
@@ -4792,6 +4863,9 @@ function pnGrupo(x,tab){ var r=x.r;
     if(cp==='reconquista'||r.situacao==='reconquista') return ['reconquista','Reconquista (90+ dias)'];
     return null; }
   return ['-','—']; }
+/* v5.18: frase do banco fixo no Painel, sem {códigos}; a aposentada (pior resposta) aparece marcada */
+function fxRotulo(vh,t){ var p=String(vh).split(':'), x=String(t||'').replace(/\{d\}/g,'N').replace(/\{ln\}/g,'[linha]').replace(/\{loja\}/g,'Rei do Gado [loja]').replace(/\{\w+\}/g,'[produto]');
+  return 'Frase '+(p[2]||'')+' · '+x+(sglFxStats().ap[vh]?' (aposentada: pior resposta)':''); }
 function pnFiltro(rows){ var f=S.pn.f; if(!f) return rows;
   if(f.t==='kpi') return rows.filter(function(x){ return f.k==='resp'?x.resp:f.k==='comp'?x.comprou:f.k==='sair'?x.sair:true; });
   if(f.t==='grp') return rows.filter(function(x){ var g=pnGrupo(x,f.tab); return !!g&&g[0]===f.k; });
@@ -5833,7 +5907,7 @@ function reconhecerMelhores(){ var m=S.model, G={}, lidas=0;
     var blocos=[], cur=null; tl.forEach(function(x,i){ if(x.de==='l'&&anulado(x)){ cur=null; return; } var t=Date.parse(x.em); if(x.de==='l'){ if(cur&&t-cur.fim<=3*60e3){ cur.txt+='\n'+(x.txt||''); cur.fim=t; } else { cur={ini:t,fim:t,txt:x.txt||'',i:i,sis:!!x.tags,loja:x.loja||c.loja}; blocos.push(cur); } } else cur=null; });
     var doSis=contatosDe(c).map(function(r){ return rgNorm(r.msg||'').slice(0,40); }).filter(function(x){ return x.length>=20; });
     blocos.forEach(function(b){ if(b.sis) return; var nb=rgNorm(b.txt); if(/\bSAIR\b/.test(b.txt)||doSis.some(function(x){ return nb.indexOf(x)>=0; })||/bom falar com voce|quem fala e o|uma grelha caprichada|ideia pratica e gostosa|passei para te contar uma novidade|para variar o cardapio|uma boa pedida|falando com voce|outra opcao que combina|para deixar a semana mais facil/i.test(nb.toLowerCase())) return; if(tl.slice(0,b.i).some(function(x){ return x.de==='c'&&b.ini-Date.parse(x.em)<72*3600e3; })) return; lidas++;
-      var md=null; try{ md=modeloDaMensagem(b.txt,c); }catch(e){ md=null; } if(!md) return;
+      var md=null; try{ md=modeloDaMensagem(b.txt,c); }catch(e){ md=null; } if(!md) return; if(ehTextoSistema(md.t)||ehTextoSistema(b.txt)) return; /* v5.18: nunca aprender com o próprio texto do sistema */
       var resp=tl.some(function(x){ var t=Date.parse(x.em); return x.de==='c'&&t>b.fim&&t-b.fim<=48*3600e3; }), dia=new Date(b.ini-3*3600e3).toISOString().slice(0,10), comp=compras.some(function(d){ return d>=dia&&dias(dia,d)<=7; });
       var ant=compras.filter(function(d){ return d<dia; }), uc=ant[ant.length-1], rq=!!uc&&dias(uc,dia)>90, comp15=compras.some(function(d){ return d>=dia&&dias(dia,d)<=15; });
       var k=String(hashN(rgNorm(md.t))), g=G[k]||(G[k]={h:k,t:md.t,cat:md.cat,n:0,resp:0,comp:0,rq:0,rqResp:0,rqComp:0,lojas:{},ult:'',ex:'',ln:{},ob:{},fe:{}}); g.n++; if(resp) g.resp++; if(comp) g.comp++; try{ vozMarcar(g,b.txt,c,md,dia,ant,resp,comp); }catch(e){ VZ.erroMarcar=(VZ.erroMarcar||0)+1; VZ.ultErro=String(e&&e.message||e); if(VZ.erroMarcar===1&&window.console) console.warn('vozMarcar:',VZ.ultErro); } if(rq){ g.rq++; if(resp) g.rqResp++; if(comp15) g.rqComp++; } g.lojas[tituloProd(b.loja||'')]=1; if(dia>g.ult){ g.ult=dia; g.ex=b.txt.slice(0,220); } }); });
