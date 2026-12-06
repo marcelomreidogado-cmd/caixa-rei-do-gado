@@ -1874,12 +1874,12 @@ function blocoCRMFicha(c){ var K=histK(c), noC=listasDe(c), vn={}, ids=Object.ke
     '<div class="lembnovo"><input id="lbcTxt" placeholder="Ex.: ligar para oferecer costela para o aniversário dele"><input id="lbcData" type="date" value="'+addDias(hoje(),1)+'"><input id="lbcHora" type="time"><button class="btn mini" data-lembcli="'+esc(c.chave)+'">Agendar</button></div></div></div>'; }
 /* TESTE: copia os dados das lojas (produção) para a base de teste — só leitura na produção */
 async function copiarProducao(){ if(!window.AMB_TESTE) return; if(!confirm('Copiar TODOS os dados atuais das lojas para a base de TESTE?\n\nA base de teste é apagada e recebe uma cópia nova. A base das lojas não é alterada.')) return;
-  var U=S.sync.url.replace(/\/+$/,''), P=function(no){ return U+'/'+RAIZ_PROD.split('/').concat(no.split('/')).map(encodeURIComponent).join('/')+'.json'; };
+  var U=S.sync.url.replace(/\/+$/,''), P=function(no){ return U+'/'+RAIZ_PROD.split('/').concat(no.split('/')).map(encodeURIComponent).join('/')+'.json'+(AU.tok?'?auth='+encodeURIComponent(AU.tok):''); }; /* revisão final L11: lê a produção com o login */
   var NOS=['imports_meta','imports_cli','vinculos','config','contatos','contatos_ult','kit_img','hist','seg','lemb','camp','lingua'], n=0;
   if(S.sync.raiz!==RAIZ_TESTE){ alert('Base de teste não configurada.'); return; }
   try{ await fb('DELETE',''); 
     for(var i=0;i<NOS.length;i++){ setSync('sync','Copiando '+NOS[i]+'…'); var d=await (await fetch(P(NOS[i]),{cache:'no-store'})).json(); if(d!=null){ await fb('PUT',NOS[i],d); n++; } }
-    var ks=Object.keys((await (await fetch(P('imports_linhas')+'?shallow=true',{cache:'no-store'})).json())||{});
+    var ks=Object.keys((await (await fetch(P('imports_linhas')+(AU.tok?'&':'?')+'shallow=true',{cache:'no-store'})).json())||{});
     for(var j=0;j<ks.length;j++){ setSync('sync','Copiando vendas '+(j+1)+'/'+ks.length+'…'); var dl=await (await fetch(P('imports_linhas/'+ks[j]),{cache:'no-store'})).json(); if(dl!=null) await fb('PUT','imports_linhas/'+ks[j],dl); }
     await new Promise(function(res){ var rq=indexedDB.deleteDatabase('teste_cesta_rei_do_gado_v2'); rq.onsuccess=rq.onerror=rq.onblocked=function(){ res(); }; });
     ['cesta_seg','cesta_lemb','cesta_histfila','cesta_histult','cesta_excl','cesta_camp'].forEach(function(k){ localStorage.removeItem(k); });
@@ -2213,21 +2213,21 @@ var SGL_TXT={repor:['Já está na hora de repor {p}? Podemos deixar {tudo} para 
    "já faz um tempinho que não compra conosco", "precisando de algo para a sua semana?"…), sem "chegou", fresco nem preparo.
    Rodízio por cliente e dia; o Painel mostra a resposta por frase (vh = fx:{objetivo}:{id}); a de pior resposta (n≥30) sai sozinha. */
 var SGL_BANCO={
-  repor:[['r1','Faz {d} dias {dseu_p1}. Quer que eu deixe separado pra você passar e pegar?'],['r2','{Seu_p1} já deve estar acabando por aí, né? Quer que eu separe pra você?'],
+  repor:[['r1','Faz {d} dias {dseu_p1}. Quer que eu deixe separado pra você passar e pegar?'],['r2','{Seu_p1} já deve estar acabando por aí. Quer que eu separe pra você?'],
     ['r3','Já está na hora de repor {o_p1}? É só me responder aqui que eu deixo separado.'],['r4','Precisando de {p} para a sua semana? Me fala que eu separo.'],
     ['r5','Posso separar {o_p1} de sempre pra você?'],['r6','Quer que eu separe {o_p1} pra você passar e pegar?'],['r7','Faz {d} dias que você levou {o_p1}. Posso separar de novo?'],
-    ['r8','Como está {o_p1} aí em casa? Se estiver acabando, eu separo pra você.'],['r9','Passando pra lembrar {do_p1} de sempre. Quer que eu reserve pra você?'],
+    ['r8','Como está {o_p1} aí? Se estiver acabando, eu separo pra você.'],['r9','Passando pra lembrar {do_p1} de sempre. Quer que eu reserve pra você?'],
     ['r10','Vai precisar de {p} essa semana? Se quiser, já deixo separado.'],['r11','Tudo certinho por aí? Se precisar repor {o_p1}, é só me responder.'],
     ['r12','Quer que eu já reserve {o_p1} pra você?'],['r13','Já faz {d} dias {dseu_p1}. Posso deixar separado pra você?'],['r14','Quer garantir {o_p1} da semana? Me responde aqui que eu separo.'],
     ['r15','Precisando de {p}? Me fala que eu separo pra você.'],['r16','Bora repor {o_p1}? É só responder que eu separo.'],['r17','Se {o_p1} acabou, me avisa que eu separo pra você.'],
-    ['r18','Se quiser, já separo {o_p1} de sempre pra você.'],['r19','Como sempre, {o_p1} está aqui. Quer que eu separe pra você?'],['r20','Faz {d} dias da sua última compra {do_p1}. Separo pra você?']],
+    ['r18','Se quiser, já separo {o_p1} de sempre pra você.'],['r19','Quer {o_p1} de sempre? É só me responder que eu separo.'],['r20','Faz {d} dias da sua última compra {do_p1}. Separo pra você?']],
   voltar:[['v1','Faz um tempo que não te vemos por aqui. Aconteceu alguma coisa ou posso te ajudar com algo?'],['v2','Estamos sentindo sua falta por aqui! Está precisando de algo para a sua semana?'],
     ['v3','Tudo bem com você e com a família? Faz um tempinho que você não aparece. Se precisar de algo, é só me chamar.'],['v4','Passando pra te dar um alô. Sentimos sua falta! Posso te ajudar com alguma coisa?'],
     ['v5','Tudo certinho por aí? Faz um tempo que você não compra com a gente.'],['v6','{Seu_p1} de sempre continua aqui. Se precisar de algo, é só me chamar.'],
-    ['v7','Sentimos sua falta! Teve alguma coisa que a gente possa melhorar?'],['v8','Faz um tempinho que a gente não se fala. Está tudo bem por aí?'],
+    ['v7','Sentimos sua falta! Estamos aqui sempre que precisar.'],['v8','Faz um tempinho que a gente não se fala. Está tudo bem por aí?'],
     ['v9','Estamos aqui sempre que você precisar. Faz um tempo que não te vemos, está tudo bem?'],['v10','Já faz um tempo que você não passa por aqui. Posso te ajudar com algo para a semana?'],
     ['v11','{Seu_p1} de sempre continua com a gente. Precisando, é só falar.'],
-    ['v13','Estamos sentindo sua falta em nossa loja. Precisando de algo, é só responder aqui.'],['v14','Tudo bem por aí? Se quiser, me conta o que está precisando que eu ajudo.'],
+    ['v13','Estamos sentindo sua falta em nossa loja. Precisando de algo, é só responder aqui.'],['v14','Tudo bem por aí? Se precisar de algo, é só me dizer que eu ajudo.'],
     ['v15','Faz um tempinho que você não aparece. Está tudo certo por aí?'],['v16','Sentimos sua falta por aqui! Se precisar de algo para a sua semana, é só me chamar.'],
     ['v17','{Seu_p1} de sempre continua aqui. Faz um tempo que não te vemos, está tudo bem?'],['v18','Já faz um tempo desde a sua última visita. Posso te ajudar com alguma coisa?'],
     ['v19','Tudo bem com você? Estamos aqui sempre que precisar, é só responder.'],['v20','Faz tempo que a gente não se vê! Precisando de algo para a semana, me chama aqui.']],
@@ -2236,7 +2236,7 @@ var SGL_BANCO={
     ['b5','Agradecemos a preferência! Uma dica para a próxima: {o_p1}. Quer que eu separe?'],['b6','Que bom que você conheceu o {loja}! Na próxima, que tal {o_p1}?'],
     ['b7','Agradecemos a confiança na primeira compra! Já conhece {o_p1}? Posso separar na próxima.'],['b8','Foi um prazer te atender! Na próxima, vale provar {o_p1}. É só me chamar.'],
     ['b9','Que bom ter você por aqui! Uma sugestão para a próxima: {o_p1}. Quer conhecer?'],['b10','Agradecemos por escolher o {loja}! Que tal provar {o_p1} na próxima compra?'],
-    ['b11','Gostou da primeira compra? Na próxima, que tal provar {o_p1}?'],['b12','Estamos à disposição sempre que precisar! Na próxima, que tal {o_p1}?']],
+    ['b11','Na próxima, que tal provar {o_p1}?'],['b12','Estamos à disposição sempre que precisar! Na próxima, que tal {o_p1}?']],
   apresentar:[['a1','O {loja} também trabalha com {ln}. Que tal provar {o_p1}? É só responder que a gente separa.'],['a2','O {loja} também tem {ln}. Para começar, que tal {o_p1}?'],
     ['a3','Além do que você já leva, temos {ln}. Já provou {o_p1}?'],['a4','Para variar um pouco, {o_p1} é uma boa para começar. Quer provar?'],
     ['a5','Uma sugestão pra você: {o_p1}. Também trabalhamos com {ln}. Quer que eu separe?'],['a6','Também trabalhamos com {ln}. Que tal provar {o_p1} na próxima compra?'],
@@ -3323,10 +3323,10 @@ function blocoConta(){ var p=meuPapel(), U=PERM.us||{}, ks=Object.keys(U).sort()
   return h; }
 async function criarUsuario(nome,senha){ var em=emailDeUsuario(nome); if(!/^[a-z0-9._-]{2,}@/.test(em)) throw new Error('Use um nome de usuário só com letras e números, ex.: coronel.'); await authPost('signUp',{email:em,password:senha,returnSecureToken:false}); return nomeUsuario(em); }
 /* cadastro fechado (06/12/2026): só o administrador cria ou tira usuários, pelo script do Google (que cria a conta, grava usuarios/{nome} e acesso/{uid}) */
-var MSG_SCRIPT_VELHO='O script do Google ainda está na versão antiga. Publique a nova versão (Apps Script → Implementar → Gerir implementações → Editar → Nova versão) e tente de novo.';
+var MSG_USU_EXISTE='Esse usuário já existe. Para trocar a senha dele, ele mesmo usa Ajustes → Conta → Trocar minha senha.', MSG_SCRIPT_VELHO='O script do Google ainda está na versão antiga. Publique a nova versão (Apps Script → Implementar → Gerir implementações → Editar → Nova versão) e tente de novo.';
 async function usuarioPeloScript(corpo){ var j; try{ await renovarToken(); }catch(e){} try{ j=await rdChamar(Object.assign({token:AU.tok||''},corpo)); }catch(e){ throw new Error(/versão antiga|resposta inválida/i.test(e.message||'')?MSG_SCRIPT_VELHO:e&&e.name==='AbortError'?'O script do Google demorou demais. Tente de novo.':'Sem conexão com o script do Google. Tente de novo.'); }
-  if(!j||j.erro) throw new Error(j&&j.erro==='ação desconhecida'?MSG_SCRIPT_VELHO:j&&j.erro==='login'?'O script não reconheceu o seu login. Saia e entre de novo.':(j&&j.erro)||'O script não respondeu.'); return j; }
-async function criarUsuarioAdm(nome,senha,papel,loja){ var n=String(nome||'').trim().toLowerCase(); if(!/^[a-z0-9_-]{2,30}$/.test(n)) throw new Error('Use um nome de usuário só com letras e números, ex.: coronel.'); if(String(senha||'').length<6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+  if(!j||j.erro) throw new Error(j&&j.erro==='ação desconhecida'?MSG_SCRIPT_VELHO:j&&j.erro==='já existe'?MSG_USU_EXISTE:j&&j.erro==='login'?'O script não reconheceu o seu login. Saia e entre de novo.':(j&&j.erro)||'O script não respondeu.'); return j; }
+async function criarUsuarioAdm(nome,senha,papel,loja){ var n=String(nome||'').trim().toLowerCase(); if(!/^[a-z0-9_-]{2,30}$/.test(n)) throw new Error('Use um nome de usuário só com letras e números, ex.: coronel.'); if(String(senha||'').length<6) throw new Error('A senha precisa ter pelo menos 6 caracteres.'); if((PERM.us||{})[n]) throw new Error(MSG_USU_EXISTE);
   var j=await usuarioPeloScript({acao:'criarUsuario',nome:n,senha:senha,papel:papel,loja:loja}); PERM.us=PERM.us||{}; PERM.us[j.nome]=j.usuario||{papel:papel,loja:loja}; try{ localStorage.setItem('cesta_usuarios',JSON.stringify(PERM.us)); }catch(e){} try{ avisarMudanca({t:'usu'}); }catch(e){} return j; }
 async function tirarUsuarioAdm(nome){ var j=await usuarioPeloScript({acao:'tirarUsuario',nome:nome}); delete (PERM.us||{})[nome]; try{ localStorage.setItem('cesta_usuarios',JSON.stringify(PERM.us)); }catch(e){} try{ avisarMudanca({t:'usu'}); }catch(e){} return j; }
 async function trocarMinhaSenha(senha){ await renovarToken(); var j=await authPost('update',{idToken:AU.tok,password:senha,returnSecureToken:true}); var a=authSalvo()||{}; if(j.refreshToken){ a.refresh=j.refreshToken; localStorage.setItem('cesta_auth',JSON.stringify(a)); } if(j.idToken) aplicarToken(j.idToken,+j.expiresIn||3600); }
@@ -4744,7 +4744,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.17.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.18.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -6313,14 +6313,18 @@ function prontaInfo(ctx){ var p=String(ctx||'').split(':'); if(p[0]!=='pronta') 
 var RD={dia:'',d:{},lido:'',ver:0,pend:{},rodando:null,tmr:null,info:null,erro:'',em:0,pausa:null,tent:0}, RD_POR_CHAMADA=25, RD_TEMPO_MS=60000, RD_PEND_MS=15*60e3, RD_PAUSA_MS=15*60e3, RD_RESERVA_MS=3*60e3, RD_TELA_MAX=25,
   RD_CORPO_MAX=170, RD_COMP_PCT=10, RD_DIAS_GUARDA=3,
   RD_OBJ={repor:'Hora de repor',voltar:'Trazer de volta (30 a 90 dias sem comprar)',boasvindas:'Boas-vindas (1ª compra)',apresentar:'Apresentar outra linha',posvenda:'Pós-venda (comprou há 1 a 3 dias)'},
-  RE_RD_EMO=/[\u{1F300}-\u{1FAFF}☀-➿]/gu,
-  /* no texto normalizado (rgNorm, só letras/números, com espaço nas pontas) */
-  RD_SAUD=/ (BOM DIA|BOA TARDE|BOA NOITE|OLA|OI|OPA|E AI|EAI|SALVE) /,
-  RD_COND=/ (ULTIMAS UNIDADES|DESCONTOS?|PROMO\w*|OFERTAS?|OFF|GRATIS|FRETES?|ENTREG\w*|LEVO|LEVAMOS|BRINDES?|CORTESIA|NOSSA CONTA|METADE|PRECO\w*|PRECINHO|REAIS|REAL|QUILOS?|KG|PORCENT\w*|PIX|CARTAO|CARTOES|PAGAMENTO|PAGAR|ABERT[OA]S?|FECHAD\w*|HORARIOS?|AMANHA|MINUTOS?|HORAS?|SEGUNDA|TERCA|QUARTA|QUINTA|SEXTA|SABADO|DOMINGO|FERIADO|GARANT\w*|PROMET\w*|MELHOR|ESTOQUE|SEGURO|DESCULP\w*|ATRAS\w*|RECLAMA\w*|CHATEAD\w*|PROBLEMAS?|BALCAO|MOTOBOY|DELIVERY|RETIR\w*|BUSCAR|ESPECIAL|BARAT\w*|ECONOMI\w*|MENSAGE\w*|SAIR|EQUIPE|ABRACO\w*|ATENCIOSAMENTE|SEE YOU|THANKS?|HELLO|BYE|LINK|SITE|CARDAPIO|ENCOMENDA\w*) /,
-  RD_FRESC=/ (FRESC\w*|FRESQU\w*|NOVINH\w*|ACABOU DE SAIR|SAINDO|DESOSS\w*|FORNO|TEMPERAD\w*|MARINAD\w*|EMPANAD\w*|MACI[OA]S?|MACIEZ|SUCULENT\w*|MOID[OA]S?|MOER|BIFES?|TIRAS|CUBOS|PACOTES?|PECA INTEIRA|PREPAR\w*|CORTAD\w*|CORTAR|JEITO QUE|CHEG\w*|RECEB\w*|LOTE|VEIO HOJE) /,
-  RD_PROD=/ (CARNES?|CORTES?|PECAS?|NOBRES?|ESPET\w*|HAMBURGUER\w*|BURGER\w*|HB|CERVEJ\w*|GELAD\w*|BEBID\w*|REFRI\w*|SUCOS?|VINHOS?|CARVAO|VEGAN\w*|VEGETARIAN\w*|LINGUI\w*|FRANG\w*|COSTEL\w*|PICANH\w*|MIGNON|FILE\w*|MAMINH\w*|ALCATR\w*|PATINH\w*|ACEM|CUPI\w*|FRALD\w*|BACON|QUEIJ\w*|PAO|PAES|KAFT\w*|SOBRECOX\w*|COXINH\w*|COXA\w*|ASINH\w*|LOMB\w*|PERNIL\w*|SUIN\w*|BOVIN\w*|CORDEIR\w*|WAGYU|ANGUS|PEIX\w*|SALMA\w*|CONTRA\w*|CHORIZO|ANCHO|BOMBOM|TULIPA|CORAC\w*|MEDALH\w*|ESTROGONOF\w*|ALMONDEG\w*|LAGART\w*|MUSCUL\w*|PEITO|ASAS?|MOLHO\w*|FAROF\w*|BATATA\w*|GELO|AGUA|OVOS?|CHURRASC\w*|BRASA|GRELHA\w*) /,
+  RE_RD_EMO=/[\u{1F000}-\u{1FAFF}⌀-⏿☀-➿⬀-⯿〰〽㊗㊙]/gu,
+  /* no texto normalizado (rgNorm, só letras/números, com espaço nas pontas). Revisão final (I1): lista larga — número, tempo/urgência,
+     entrega/canal/pagamento, combo, qualquer comida/bebida fora da lista do brief e diminutivo de qualquer coisa fora da lista = barra */
+  RD_SAUD=/ (BOM DIA|BOA TARDE|BOA NOITE|OLA|OI+|OPA|E AI|EAI|SALVE|HELLO) /,
+  RD_SAUD_INI=/^ (OI+|FALA|EI|ALO|OPA|SALVE|E AI) /,
+  RD_COND=/ (ULTIMAS UNIDADES|DE PRIMEIRA|QUALIDADE|DESCONTOS?|PROMO\w*|OFERTAS?|OFF|GRATIS|FRETES?|ENTREG\w*|LEVO|LEVAMOS|LEVE|PAGUE|COMPRE|BRINDES?|CORTESIA|NOSSA CONTA|METADE|PRECO\w*|PRECINHO|REAIS|REAL|CONTO|CONTOS|PILA|GRANA|CONTA|VALOR\w*|BARAT\w*|CAR[OA]|QUILOS?|KG|GRAMAS?|PORCENT\w*|PIX|CARTAO|CARTOES|DEBITO|CREDITO|DINHEIRO|TROCO|PAGAMENTO|PAGAR|PAGA|KIT\w*|COMBO\w*|ABERT[OA]S?|FECHAD\w*|HORARIOS?|AMANHA|MINUTOS?|HORAS?|SEGUNDA|TERCA|QUARTA|QUINTA|SEXTA|SABADO|DOMINGO|FERIADO|FIM DE SEMANA|FINAL DE SEMANA|ATE AS|ATE O|ATE A|VALE ATE|DA NOITE|DA MANHA|DA TARDE|SO HOJE|HOJE SO|CORRE\w*|ACABA|ACABAR|ACABAM|CHANCE\w*|URGENTE|RAPIDINHO|AGORA MESMO|GARANT\w*|PROMET\w*|MELHOR\w*|ESTOQUE|SEGURO|DESCULP\w*|ATRAS\w*|RECLAMA\w*|CHATEAD\w*|PROBLEMAS?|ERRAD\w*|BALCAO|MOTOBOY|DELIVERY|RETIR\w*|BUSCAR|MANDO|MANDAMOS|MANDAR|MANDA|CASA|APLICATIVO|APP|IFOOD|SITE|LINK|ZAP|CARDAPIO|ENCOMENDA\w*|ESPECIAL|ECONOMI\w*|MENSAGE\w*|SAIR|EQUIPE|ABRACO\w*|BEIJ\w*|ATENCIOSAMENTE|SEE YOU|THANKS?|BYE|EXCLUSIV\w*|IMPERDIVE\w*|LIMITAD\w*) /,
+  RD_FRESC=/ (FRESC\w*|FRESQU\w*|NOVINH\w*|ACABOU DE SAIR|SAINDO|DESOSS\w*|FORNO|TEMPERAD\w*|TEMPERO\w*|MARINAD\w*|EMPANAD\w*|MACI[OA]S?|MACIEZ|SUCULENT\w*|MOID[OA]S?|MOER|BIFES?|TIRAS|CUBOS|PACOTES?|PECA INTEIRA|PREPAR\w*|CORTAD\w*|CORTAR|JEITO QUE|CHEG\w*|RECEB\w*|LOTE|VEIO HOJE|NOVIDADE\w*|LANCAMENTO\w*) /,
+  RD_PROD=/ (CARNES?|CORTES?|PECAS?|NOBRES?|ESPET\w*|HAMBURGUER\w*|BURGER\w*|HB|CERV\w*|BREJ\w*|CHOP\w*|GELAD\w*|BEBID\w*|REFRI\w*|SUCO\w*|VINH[OA]\w*|VINHOZINH\w*|COCA\w*|GUARANA\w*|HEINEKEN|SKOL|BRAHMA|BUDWEISER|STELLA|AMSTEL|ORIGINAL|CAIPIRINH\w*|DRINKS?|WHISK\w*|UISQUE|VODK\w*|CACHAC\w*|PINGA|LATINH\w*|LATAS?|AGUA\w*|GELO|CARVAO|SAL GROSSO|VEGAN\w*|VEGETARIAN\w*|LINGUI\w*|SALSICH\w*|TORRESM\w*|TORREZ\w*|PANCETA\w*|BACON|CALABRES\w*|PRESUNT\w*|MORTADEL\w*|SALAME\w*|FRANG\w*|GALINH\w*|PERU|CHESTER|COSTEL\w*|PICANH\w*|MIGNON|FILE\w*|MAMINH\w*|ALCATR\w*|PATINH\w*|ACEM|CUPI\w*|FRALD\w*|QUEIJ\w*|PA(O|ES|OZINH|EZINH)\w*|KAFT\w*|SOBRECOX\w*|COXINH\w*|COXA\w*|ASINH\w*|LOMB\w*|PERNIL\w*|SUIN\w*|PORC\w*|BOVIN\w*|BOI|VACA|CORDEIR\w*|CARNEIR\w*|WAGYU|ANGUS|PEIX\w*|SALMA\w*|TILAPI\w*|CAMARA\w*|CONTRA\w*|CHORIZO|ANCHO|BOMBOM|TULIPA|CORAC\w*|MEDALH\w*|ESTROGONOF\w*|ALMONDEG\w*|LAGART\w*|MUSCUL\w*|PEITO\w*|ASAS?|MOLH\w*|CHIMICHURRI|VINAGRETE|MAIONESE|FAROF\w*|BATAT\w*|MANDIOC\w*|AIPIM|POLENTA|ARROZ|FEIJ\w*|SALAD\w*|LEGUM\w*|VERDUR\w*|FRUT\w*|DOCE\w*|SOBREMESA\w*|PIZZ\w*|LANCH\w*|SANDUICH\w*|OV(O|OS|INH)\w*|MIUD\w*|FIGAD\w*|BUCHO|DOBRADINH\w*|RABADA|MOCOTO|CHURRASC\w*|BRASA|GRELHA\w*) /,
+  RD_DIM_OK={TEMPINHO:1,CERTINHO:1,POUQUINHO:1,CARINHO:1,SOZINHO:1,SOZINHA:1,CAMINHO:1,VIZINHO:1,VIZINHA:1,VIZINHOS:1,MINHA:1,MINHAS:1,LINHA:1,LINHAS:1,COZINHA:1,DIREITINHO:1,BONITINHO:1},
+  RD_NUM={DOIS:2,DUAS:2,TRES:3,QUATRO:4,CINCO:5,SEIS:6,SETE:7,OITO:8,NOVE:9,DEZ:10,ONZE:11,DOZE:12,TREZE:13,QUATORZE:14,CATORZE:14,QUINZE:15,DEZESSEIS:16,DEZESSETE:17,DEZOITO:18,DEZENOVE:19,VINTE:20,TRINTA:30,QUARENTA:40,CINQUENTA:50,SESSENTA:60,SETENTA:70,OITENTA:80,NOVENTA:90,CEM:100,CENTO:100,DUZENTOS:200,TREZENTOS:300,MIL:1000,MILHAO:1e6,DEZENA:10,DUZIA:12},
   RD_LINHA_W={churrasco:/ (CHURRASC\w*|BRASA|GRELHA\w*|ESPETO|ESPETOS) /g,hamb:/ (HAMBURGUER\w*|BURGER\w*|HB) /g},
-  RD_OBJ_RE={voltar:/ (QUER (LEVAR|QUE EU|PEDIR|ENCOMENDAR)|ESPERANDO|PEDIDO|SEPAR\w*|RESERV\w*|GUARD\w*|DEIX\w*|MANDAR|MANDO|ENVI\w*|LEVAR) /,
+  RD_OBJ_RE={voltar:/ (QUER (LEVAR|QUE EU|PEDIR|ENCOMENDAR)|ESPERANDO|AGUARD\w*|TE ESPERA\w*|PEDIDO|SEPAR\w*|RESERV\w*|GUARD\w*|DEIX\w*|MANDAR|MANDO|ENVI\w*|LEVAR|PROVIDENC\w*|NOVIDADE\w*|TEM NOVO|TEMOS NOVO) /,
     posvenda:/ (SEPAR\w*|RESERV\w*|QUER (LEVAR|MAIS)|PROXIMA|MAIS UM|DE NOVO|NOVAMENTE|LEVAR|GUARD\w*) /};
 function rdUrl(){ return NV.fn; }
 /* na versão de teste começa desligado (não gasta o limite nem a chave da produção sem querer); a produção começa ligada */
@@ -6363,14 +6367,18 @@ function rdBrief(c,sg,linha,obj){ var pf={}; try{ pf=perfilCliente(c); }catch(e)
 /* confere o corpo escrito pela IA e monta a mensagem completa (saudação, nome, corpo, assinatura, SAIR); null + motivo = motor fixo */
 /* ===== regras do Rei do Gado para o corpo (código, não prompt). Valem para o texto da IA e para o banco fixo. '' = passa ===== */
 function rdN(t){ return ' '+rgNorm(String(t||'')).replace(/[^A-Z0-9 ]+/g,' ').replace(/\s+/g,' ').trim()+' '; }
-function rdRegrasCorpo(corpo,c,linha,obj,pode,loja,sel){ var N=rdN(corpo), raw=String(corpo||''), porCorte={}; sel=sel||[]; pode=pode||[];
+function rdRegrasCorpo(corpo,c,linha,obj,pode,loja,sel,nums){ var N=rdN(corpo), raw=String(corpo||''), porCorte={}; sel=sel||[]; pode=pode||[];
   pode.forEach(function(x){ porCorte[corte(x.produto||x.nome)]=x; });
-  if(RD_SAUD.test(N)) return 'saudação no corpo';
+  if(RD_SAUD.test(N)||RD_SAUD_INI.test(N)) return 'saudação no corpo';
   var pn=rgNorm(String(nomeTrat(c)||'').split(' ')[0]||''); if(pn.length>=3&&N.indexOf(' '+pn+' ')>=0) return 'nome do cliente no corpo';
-  if(/\d\s*%|\d+\s*h\b|\d+[.,]\d{2}/i.test(raw)) return 'número de preço, % ou horário';
+  /* números: só os do brief (dias desde a última compra / ritmo dos produtos liberados); qualquer outro, por algarismo ou por extenso, barra */
+  var okN={}; (nums||rdNumsDe(c,pode)).forEach(function(n){ okN[n]=1; });
+  var dg=raw.match(/\d+/g)||[]; for(var di=0;di<dg.length;di++){ if(!okN[+dg[di]]) return 'número fora do brief ('+dg[di]+')'; } if(/%|\d\s*h\b|\d[.,]\d/.test(raw)) return 'número de preço, % ou horário';
+  var ws=N.trim().split(' '); for(var wi=0;wi<ws.length;wi++){ var nv=RD_NUM[ws[wi]]; if(nv!=null&&!okN[nv]) return 'número por extenso ('+ws[wi].toLowerCase()+')'; }
   var lj=rgNorm(tituloProd(loja||c.loja||'')), mL; ['CORONEL','CORREAS','BINGEN'].forEach(function(L){ if(mL) return; if(N.indexOf(' '+L+' ')<0) return; if(L!==lj) mL='outra loja ('+tituloProd(L)+')'; else if(N.indexOf(' REI DO GADO '+L+' ')<0) mL='loja sem "Rei do Gado"'; }); if(mL) return mL;
+  if(RD_OBJ_RE[obj]){ var mo=RD_OBJ_RE[obj].exec(N); if(mo) return (obj==='voltar'?'trazer de volta oferecendo/pedindo ('+mo[1].toLowerCase()+')':'pós-venda oferecendo ('+mo[1].toLowerCase()+')'); }
   /* tira o nome inteiro de cada produto liberado e a frase da linha; o resto não pode citar produto, condição, fresco/preparo */
-  var resto=N; pode.slice().sort(function(a,b){ return String(b.nome).length-String(a.nome).length; }).forEach(function(x){ [x.nome,nomeNatural(x.produto||''),x.produto].forEach(function(nm){ var q=rdN(nm); if(q.length>3&&resto.indexOf(q)>=0){ resto=resto.split(q).join(' # '); if(sel.indexOf(x)<0) sel.push(x); } }); });
+  var resto=N; pode.slice().sort(function(a,b){ return String(b.nome).length-String(a.nome).length; }).forEach(function(x){ [x.nome,nomeNatural(x.produto||''),x.produto].forEach(function(nm){ var q=rdN(nm); if(q.length>3&&resto.indexOf(q)>=0){ if(obj==='voltar'&&new RegExp(' PRECIS\\w* (DE|DO|DA)'+q.replace(/ $/,'')+' ').test(resto)) mL='trazer de volta oferecendo (precisa de '+String(x.nome).toLowerCase()+')'; resto=resto.split(q).join(' # '); if(sel.indexOf(x)<0) sel.push(x); } }); }); if(mL) return mL;
   Object.keys(SGL_LN_B).forEach(function(k){ if(k===linha) resto=resto.split(rdN(SGL_LN_B[k])).join(' '); });
   var m=RD_COND.exec(resto); if(m) return 'condição comercial ou promessa ('+m[1].toLowerCase()+')';
   m=RD_FRESC.exec(resto); if(m) return 'fresco, chegada ou preparo ('+m[1].toLowerCase()+')';
@@ -6380,8 +6388,15 @@ function rdRegrasCorpo(corpo,c,linha,obj,pode,loja,sel){ var N=rdN(corpo), raw=S
   try{ var re=reProdutos(); re.lastIndex=0; var mm, nomes=[]; while((mm=re.exec(resto))&&nomes.length<6) nomes.push(mm[0]); re.lastIndex=0;
     var fo=nomes.filter(function(nm){ var k=corte(String(nm).toUpperCase()); return !(k&&porCorte[k]); })[0]; if(fo) return 'produto fora da lista ('+String(fo).toLowerCase()+')'; }catch(e){}
   var rg=new RegExp(RD_PROD.source,'g'), mp; while((mp=rg.exec(resto))){ var k2=corte(mp[1]); if(!(k2&&porCorte[k2])) return 'produto fora da lista ('+mp[1].toLowerCase()+')'; if(sel.indexOf(porCorte[k2])<0) sel.push(porCorte[k2]); rg.lastIndex--; }
-  if(RD_OBJ_RE[obj]){ var mo=RD_OBJ_RE[obj].exec(N); if(mo) return (obj==='voltar'?'trazer de volta oferecendo/pedindo ('+mo[1].toLowerCase()+')':'pós-venda oferecendo ('+mo[1].toLowerCase()+')'); }
+  /* diminutivo de qualquer coisa fora da lista (vinhozinho, picanhinha, cervejinha…), menos os de conversa (tempinho, certinho…) */
+  var wr=resto.trim().split(' '); for(var wj=0;wj<wr.length;wj++){ var w=wr[wj]; if(!/Z?INH[OA]S?$/.test(w)||w.length<5||RD_DIM_OK[w]) continue; var k3=corte(w); if(k3&&porCorte[k3]) continue; return 'diminutivo fora da lista ('+w.toLowerCase()+')'; }
   return ''; }
+/* números que o texto pode citar: os do brief (dias desde a última compra e ritmo dos produtos liberados) */
+function rdNumsDe(c,pode){ var o=[]; try{ var pf=perfilCliente(c); (pode||[]).forEach(function(x){ var e=(pf.cortes||{})[corte(x.produto||x.nome)]; if(e){ if(e.ultima) o.push(dias(e.ultima,hoje())); if(e.cicloUso) o.push(e.cicloUso); } }); }catch(e){} return o; }
+/* o nome do produto escrito com acento errado ("pátinho") volta para o nome da Cesta */
+function rdCanon(corpo,sel){ var t=String(corpo||''); (sel||[]).forEach(function(x){ var nm=String(x.nome||''), n=nm.split(/\s+/).length; if(!nm) return; var alvo=rgNorm(nm), ps=t.split(/(\s+)/), pal=[]; ps.forEach(function(p,i){ if(i%2===0) pal.push(i); });
+    for(var a=0;a+n<=pal.length;a++){ var trecho=pal.slice(a,a+n).map(function(i){ return ps[i]; }).join(' '), lim=trecho.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,''); if(rgNorm(lim)===alvo&&lim!==nm){ var pre=trecho.slice(0,trecho.indexOf(lim)), pos=trecho.slice(trecho.indexOf(lim)+lim.length); ps[pal[a]]=pre+nm+pos; for(var z=1;z<n;z++){ ps[pal[a+z]]=''; ps[pal[a+z]-1]=''; } } } t=ps.join(''); });
+  return t; }
 /* gênero do artigo antes do produto pelo gênero que a Cesta já tem ("o seu linguiça" → "a sua linguiça", "do tulipa" → "da tulipa") */
 function rdGenero(corpo,sel){ var t=String(corpo||''); (sel||[]).forEach(function(x){ var nm=String(x.nome||''); if(!nm) return; var fm=fem(x.produto||'')||fem(nm.toUpperCase()), q=nm.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     var F={o:'a',do:'da',no:'na',seu:'sua',meu:'minha',ao:'à',um:'uma'}, M={a:'o',da:'do',na:'no',sua:'seu',minha:'meu','à':'ao',uma:'um'}, T=fm?F:M;
@@ -6398,7 +6413,7 @@ function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,mo
   if(RE_FRESCO.test(corpo)) return no('fresco/fresquinho'); if(anunciaChegada(corpo)||chegadaTxt(corpo)) return no('anuncia chegada'); if(RE_PREP_TXT.test(corpo)) return no('preparo');
   var pode=rdProdutos(c,sg,obj), sel=[], mot=rdRegrasCorpo(corpo,c,linha,obj,pode,lj,sel); if(mot) return no(mot);
   if(obj!=='voltar'&&!sel.length) return no('não citou o produto liberado'); if(sel.length>(obj==='repor'?2:1)) return no('produtos demais');
-  corpo=rdGenero(corpo,sel);
+  corpo=rdGenero(rdCanon(corpo,sel),sel);
   var cv=c; if(lj&&lj!==c.loja){ cv=Object.create(c); cv.loja=lj; }
   var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel});
   if(tamMsg(txt)>LIMITE_MSG) return no('passou de '+LIMITE_MSG+' caracteres'); if(RE_FRESCO.test(txt)||/\{\w+\}/.test(txt)) return no('texto inválido');
@@ -6448,7 +6463,7 @@ async function rdGerar(itens,opt){ opt=opt||{}; if(!syncAtivo()||rdSemChave()||r
       if(!j||j.erro){ var er=(j&&j.erro)||'?'; if(er==='sem chave') rdGuardarInfo({chave:false}); else { if(j&&j.uso!=null) rdGuardarInfo({uso:j.uso,limite:j.limite,dia:hoje()}); rdPausar(er,/limite do dia/.test(er)?rdAteMeiaNoite():RD_PAUSA_MS); } break; }
       rdGuardarInfo({chave:true,uso:j.uso||0,limite:j.limite||0,dia:hoje(),modelo:j.modelo||''}); RD.erro='';
       var tx=j.textos||{}, up={}, em=new Date().toISOString(), pc=String(S.sync.computador||'').slice(0,40), ks2=[];
-      briefs.forEach(function(b){ var t=tx[b.id], pv=RD.d[b.id]||{}; up[b.id]=typeof t==='string'&&t.trim()?{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}:{x:'vazio',em:em,pc:pc,tent:(pv.tent||0)+1,ate:Date.now()+RD_PAUSA_MS}; ks2.push(b.id); });
+      var bar=j.barrados||{}; briefs.forEach(function(b){ var t=tx[b.id], pv=RD.d[b.id]||{}; up[b.id]=typeof t==='string'&&t.trim()?{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}:bar[b.id]?{x:'barrado',mot:String(bar[b.id]).slice(0,120),em:em,pc:pc,tent:2}:{x:'vazio',em:em,pc:pc,tent:(pv.tent||0)+1,ate:Date.now()+RD_PAUSA_MS}; ks2.push(b.id); }); /* barrado pela revisão da IA: fixo o dia todo */
       Object.keys(up).forEach(function(k){ RD.d[k]=up[k]; }); RD.ver++; feitos+=ks2.length;
       try{ await fb('PATCH','redacao/'+dia,up); await avisarMudanca({t:'redacao',dia:dia,ks:ks2}); }catch(e){} }
     RD.em=Date.now(); RD.ms=Date.now()-t0; return feitos; })();

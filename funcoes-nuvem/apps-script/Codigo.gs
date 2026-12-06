@@ -193,6 +193,26 @@ function limpar_(it) {
 }
 function lerJSON_(t) { t = String(t || ''); var a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
 
+var REVISOR_IA = [
+  'Você é o revisor das mensagens de WhatsApp do Rei do Gado (açougue de bairro). Para cada id, confira o texto contra o brief e as regras abaixo.',
+  'Reprove se o texto: cita produto, comida ou bebida que não está em "produtos" do brief (inclusive diminutivo, apelido ou genérico como cervejinha, uma gelada, cortes nobres);',
+  'fala de preço, valor, desconto, promoção, condição, brinde, combo, quantidade, frete, entrega, pagamento, aplicativo, horário, dia, prazo, urgência ("só hoje", "corre", "última chance") ou qualquer promessa;',
+  'diz fresco/fresquinho/novinho, anuncia chegada ou novidade, oferece preparo/corte/moído/bife/tempero; cita número que não está no brief; tem saudação, nome do cliente, assinatura ou SAIR;',
+  'cita outra loja que não a do brief; no objetivo "voltar" oferece ou pede produto (separar, reservar, levar, pedido, te aguardando); no "posvenda" oferece produto; fala de reclamação, desculpas ou problema; tem mais de uma pergunta; tem erro de português ou de gênero.',
+  'Responda APENAS com JSON {"<id>": "ok"} ou {"<id>": "<motivo curto>"} para cada id recebido. Na dúvida, reprove.'
+].join('\n');
+// 2ª chamada: devolve {id: 'ok'|'motivo'} ou null se falhar
+function revisarIA_(chave, modelo, itens, textos) {
+  try {
+    var pedido = itens.map(function (it) { return { id: it.id, objetivo: it.objetivo, loja: it.loja, linha: it.linha, produtos: it.produtos, recusas: it.recusas, texto: textos[it.id] }; });
+    var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({ model: modelo, max_tokens: 40 * itens.length + 100, temperature: 0, system: REVISOR_IA, messages: [{ role: 'user', content: JSON.stringify({ itens: pedido }) }] }) });
+    if (r.getResponseCode() !== 200) return null;
+    var j = JSON.parse(r.getContentText() || '{}'), txt = ((j.content || []).filter(function (c) { return c.type === 'text'; })[0] || {}).text || '';
+    return lerJSON_(txt);
+  } catch (e) { return null; }
+}
 function redator_(b) {
   var t = !!b.teste, n0 = 0, reservado = false;
   try {
@@ -220,11 +240,20 @@ function redator_(b) {
     var o = lerJSON_(txt) || {}, textos = {};
     itens.forEach(function (it) { var tx = o[it.id]; if (typeof tx === 'string' && tx.trim()) textos[it.id] = tx.trim().slice(0, 300); });
     var nT = Object.keys(textos).length; devolver_(n0 - nT, t); // o que a IA não devolveu (JSON cortado ou faltando id) volta para o limite
+    // revisão final (I1b): 2ª chamada curta — a IA confere cada texto contra as regras e o brief; só volta o que ela aprovar. Falhou = nada da IA passa.
+    var barrados = {};
+    if (nT) {
+      if (!reservar_(nT, t)) { return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); }
+      var ap = revisarIA_(chave, modelo, itens.filter(function (it) { return textos[it.id]; }), textos);
+      if (!ap) { devolver_(nT, t); return json_({ erro: 'revisão da IA falhou' }); }
+      Object.keys(textos).forEach(function (id) { var v = ap[id]; if (v !== 'ok') { barrados[id] = typeof v === 'string' && v ? v.slice(0, 120) : 'sem aprovação'; delete textos[id]; } });
+      nT = Object.keys(textos).length;
+    }
     // grava no banco da Cesta também: se o navegador desistir por tempo, ele relê daqui antes de pagar de novo
     var raiz = b.raiz === RAIZ + '/teste' ? RAIZ + '/teste' : RAIZ, dia = String(b.dia || '');
     if (nT && dia === hoje_()) { try { var up = {}, emt = new Date().toISOString(); Object.keys(textos).forEach(function (id) { up[id] = { t: textos[id], em: emt, pc: 'script', m: modelo }; });
       UrlFetchApp.fetch(DB + '/' + raiz + '/redacao/' + dia + '.json?access_token=' + ScriptApp.getOAuthToken(), { method: 'patch', contentType: 'application/json', payload: JSON.stringify(up), muteHttpExceptions: true }); } catch (x) { } }
-    return json_({ ok: true, textos: textos, uso: usoHoje_(t), limite: limiteDia_(t), modelo: modelo });
+    return json_({ ok: true, textos: textos, barrados: barrados, uso: usoHoje_(t), limite: limiteDia_(t), modelo: modelo });
   } catch (err) {
     if (reservado) try { devolver_(n0, t); } catch (x) { }
     console.error('redator', err && err.message);
@@ -309,25 +338,33 @@ function fecharCadastro_(op) {
   contas.forEach(function (u) {
     var nome = nomeDoEmail_(u.email);
     if (nome && us[nome] && !u.disabled) { res.acesso[u.localId] = nome; achou[nome] = 1; }
-    else res.fora.push({ email: String(u.email || '(sem e-mail)'), uid: u.localId, ultimoLogin: u.lastLoginAt ? new Date(+u.lastLoginAt).toISOString() : '', desativada: !!u.disabled });
+    else { var uso = Math.max(+u.lastLoginAt || 0, Date.parse(u.lastRefreshAt || '') || 0); res.fora.push({ email: String(u.email || '(sem e-mail)'), uid: u.localId, ultimoLogin: uso ? new Date(uso).toISOString() : '', desativada: !!u.disabled }); } // último uso = login OU renovação do token (computador que fica logado)
   });
   log('Com acesso: ' + Object.keys(res.acesso).map(function (k) { return res.acesso[k]; }).join(', '));
   log('Ficam de fora (contas que não estão na lista de usuários da Cesta): ' + (res.fora.length ? res.fora.map(function (f) { return f.email + (f.desativada ? ' (desativada)' : '') + (f.ultimoLogin ? ' · último login ' + f.ultimoLogin.slice(0, 10) : ''); }).join(', ') : 'nenhuma'));
   // b) todo usuário da lista precisa ter conta ativa; conta de fora usada nos últimos 7 dias também para (a loja pode estar usando)
   var falta = nomes.filter(function (n) { return !achou[n]; });
   if (falta.length) { log('PAROU: estes usuários da Cesta não têm conta ativa no login: ' + falta.join(', ') + '. Nada foi mudado.'); res.motivo = 'falta: ' + falta.join(', '); return res; }
-  var recentes = res.fora.filter(function (f) { return !f.desativada && f.ultimoLogin && Date.now() - Date.parse(f.ultimoLogin) < 7 * 864e5; });
+  var DIAS = 30 * 864e5, recentes = res.fora.filter(function (f) { return !f.desativada && f.ultimoLogin && Date.now() - Date.parse(f.ultimoLogin) < DIAS; }).map(function (f) { return f.email; });
+  // computadores da Cesta vistos nos últimos 30 dias com um login fora da lista (a Cesta grava computadores/{pc}.usuario e .em)
+  var pcs = {}; try { pcs = fb_('get', 'computadores') || {}; } catch (e) { pcs = {}; }
+  Object.keys(pcs).forEach(function (k) { var p = pcs[k] || {}, nm = String(p.usuario || '').toLowerCase(); if (!nm || us[nm] || !(Date.now() - Date.parse(p.em || '') < DIAS)) return; var em2 = nm + DOMINIO + ' (computador ' + (p.nome || k) + ')'; if (recentes.indexOf(em2) < 0) recentes.push(em2); });
   if (recentes.length && prop_('FECHAR_MESMO_ASSIM') !== 'sim') {
-    log('PAROU: estas contas de fora entraram nos últimos 7 dias e ficariam sem acesso: ' + recentes.map(function (f) { return f.email; }).join(', ') +
-      '. Cadastre-as na Cesta (Ajustes → Conta) ou, se não forem mais usadas, crie a propriedade FECHAR_MESMO_ASSIM = sim e rode de novo. Nada foi mudado.');
-    res.motivo = 'contas recentes de fora'; return res;
+    log('PAROU: estes logins de fora da lista foram usados nos últimos 30 dias e ficariam sem acesso: ' + recentes.join(', ') +
+      '. Cadastre-os primeiro na Cesta (Ajustes → Conta → Criar usuário, com o mesmo nome) e rode de novo. Se não forem mais usados, crie a propriedade FECHAR_MESMO_ASSIM = sim e rode de novo. Nada foi mudado.');
+    res.motivo = 'logins de fora usados: ' + recentes.join(', '); return res;
   }
   fb_('patch', 'acesso', res.acesso);
   // c) regras: cópia das atuais (a primeira cópia nunca é sobrescrita) e as novas
   var txt = lerRegras_(), regras;
   try { regras = JSON.parse(semComentarios_(txt)); } catch (e) { log('PAROU: não consegui ler as regras atuais. O acesso foi gravado; as regras e o cadastro não foram mexidos.'); res.motivo = 'regras ilegíveis'; return res; }
-  if (!pr.getProperty('REGRAS_ANTES')) pr.setProperty('REGRAS_ANTES', txt);
-  log('Cópia das regras de antes (guardada em Propriedades do script → REGRAS_ANTES):\n' + pr.getProperty('REGRAS_ANTES'));
+  var dataC = hoje_(), jaFechada = txt.indexOf('cesta_rei_do_gado/acesso/') >= 0;
+  try { fb_('put', 'backup_regras/' + dataC, { texto: txt, em: new Date().toISOString() }); } catch (e) { log('aviso: não consegui guardar a cópia das regras no banco (' + e.message + ')'); }
+  if (!jaFechada) { // só regras "de antes" (sem a regra de acesso) viram a cópia de emergência; a mais recente vale
+    if (txt.length < 8500) { pr.setProperty('REGRAS_ANTES', txt); pr.setProperty('REGRAS_ANTES_' + dataC, txt); pr.deleteProperty('REGRAS_ANTES_NO_BANCO'); }
+    else { pr.setProperty('REGRAS_ANTES_NO_BANCO', dataC); pr.deleteProperty('REGRAS_ANTES'); }
+  }
+  log('Cópia das regras de antes (Propriedades do script → REGRAS_ANTES, e no banco em backup_regras/' + dataC + '):\n' + txt);
   var novas = endurecer_(regras);
   if (!novas.rules) { log('PAROU: as regras atuais não têm "rules". Nada mais foi mudado.'); res.motivo = 'regras sem rules'; return res; }
   gravarRegras_(JSON.stringify(novas, null, 2)); res.regras = novas;
@@ -341,7 +378,8 @@ function fecharCadastro_(op) {
 }
 // EMERGÊNCIA (Executar → voltarCadastro): volta as regras de antes e o cadastro como estava. A lista de acesso fica (não atrapalha).
 function voltarCadastro() {
-  var pr = PropertiesService.getScriptProperties(), r = pr.getProperty('REGRAS_ANTES'), c = pr.getProperty('CADASTRO_FECHADO_ANTES');
+  var pr = PropertiesService.getScriptProperties(), r = pr.getProperty('REGRAS_ANTES'), c = pr.getProperty('CADASTRO_FECHADO_ANTES'), nb = pr.getProperty('REGRAS_ANTES_NO_BANCO');
+  if (!r && nb) { try { var bk = fb_('get', 'backup_regras/' + nb); r = bk && bk.texto; } catch (e) { r = null; } }
   if (!r) { console.log('Não há cópia das regras (fecharCadastro não chegou a mudar as regras).'); }
   else { gravarRegras_(r); console.log('Regras de antes de volta.'); }
   gapi_('patch', urlConfig_() + '?updateMask=client.permissions.disabledUserSignup', { client: { permissions: { disabledUserSignup: c === 'true' } } });
@@ -360,13 +398,14 @@ function usuarios_(b) {
     if (b.acao === 'tirarUsuario') {
       if (nome === eu) return json_({ erro: 'Você não pode tirar o seu próprio acesso.' });
       var lk = gapi_('post', IT + '/v1/projects/' + PROJETO + '/accounts:lookup', { email: [email] }), u = lk && lk.users && lk.users[0], up = {};
-      up['usuarios/' + nome] = null; if (u && u.localId) up['acesso/' + u.localId] = null;
+      up['usuarios/' + nome] = null; if (u && u.localId) { up['acesso/' + u.localId] = null; gapi_('post', IT + '/v1/projects/' + PROJETO + '/accounts:update', { localId: u.localId, disableUser: true }); } // a conta fica desativada (não conta como "de fora usada" no fecharCadastro)
       fb_('patch', '', up); CacheService.getScriptCache().remove('us_' + nome);
       return json_({ ok: true, nome: nome });
     }
     var senha = String(b.senha || ''), papel = b.papel === 'adm' ? 'adm' : 'loja', loja = papel === 'loja' ? String(b.loja || '').toUpperCase() : '';
     if (senha.length < 6) return json_({ erro: 'A senha precisa ter pelo menos 6 caracteres.' });
     if (papel === 'loja' && LOJAS.indexOf(loja) < 0) return json_({ erro: 'Escolha a loja do usuário.' });
+    if (fb_('get', 'usuarios/' + nome)) return json_({ erro: 'já existe' }); // nunca troca senha/papel de quem já está na lista
     var uid = '', ja = false;
     try { uid = gapi_('post', IT + '/v1/projects/' + PROJETO + '/accounts', { email: email, password: senha }).localId; }
     catch (e) {

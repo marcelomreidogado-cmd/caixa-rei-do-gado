@@ -43,10 +43,13 @@ Faça na ordem abaixo. Tudo é feito no navegador, no Mac.
      e as regras novas.
    - **"PAROU"**: nada foi mudado e o motivo aparece na mesma linha. Os motivos possíveis:
      - **Um usuário da Cesta não tem conta ativa:** crie ou ative a conta e rode de novo.
-     - **Uma conta de fora da lista entrou nos últimos 7 dias** (por exemplo `caixa@reidogado.com.br`, se alguma loja usa esse
-       login na Cesta): cadastre essa conta na Cesta (Ajustes → Conta → Criar usuário, com o mesmo nome) e rode de novo.
-       Se a conta não for mais usada, crie a propriedade do script `FECHAR_MESMO_ASSIM` = `sim` e rode de novo.
+     - **Um login de fora da lista foi usado nos últimos 30 dias** (entrou, ficou logado num computador ou aparece em algum
+       computador da Cesta; por exemplo `caixa`, se alguma loja usa esse login na Cesta). O registro diz qual login e qual
+       computador. Cadastre esse login primeiro na Cesta (Ajustes → Conta → Criar usuário, com o mesmo nome) e rode de novo.
+       Se o login não for mais usado, crie a propriedade do script `FECHAR_MESMO_ASSIM` = `sim` e rode de novo.
 4. Pode rodar de novo quantas vezes quiser: não estraga nada.
+5. **Apareceu uma mensagem de erro vermelha** (nem "PRONTO" nem "PAROU"): rode **voltarCadastro** (veja "Se der errado") e
+   chame o Claude. Não publique a nova versão (passo 5) antes de o passo 4 terminar com "PRONTO".
 
 ## 5. Publicar a nova versão (no MESMO endereço)
 1. Clique em **Implementar → Gerir implementações**.
@@ -59,7 +62,10 @@ Cesta deixa de ler o WhatsApp pela nuvem e de criar usuários.
 ## 6. Conferir
 - No editor, escolha **testarRedator** e clique em **Executar**: deve aparecer `chave: ok`.
 - Na Cesta, **Ajustes → Redator das mensagens (IA) → Conferir agora**: deve aparecer "pronto" e o uso de hoje.
-- Na Cesta, **Ajustes → Conta → Criar usuário**: crie um usuário de teste e depois clique em **Tirar acesso** nele.
+- Na Cesta, **Ajustes → Conta → Criar usuário**: crie um usuário de teste (ex.: `teste1`) e depois clique em **Tirar acesso**
+  nele. "Tirar acesso" também desativa a conta, então ela não atrapalha se você rodar o fecharCadastro de novo.
+  Criar um usuário com um nome que já está na lista é recusado: para trocar a senha, o próprio usuário usa
+  Ajustes → Conta → Trocar minha senha.
 - Entre com um login de loja (por exemplo coronel) num computador: a Cesta abre normalmente.
 - Para desligar o redator numa loja: **Ajustes → Regras de envio → Redator das mensagens (IA)**, desmarque a loja e salve.
 - Para comparar: **Painel → O que está funcionando → IA × fixo** (10% dos clientes de cada loja ficam sempre com o texto fixo).
@@ -71,12 +77,17 @@ Cesta deixa de ler o WhatsApp pela nuvem e de criar usuários.
 - **Um usuário aparece com "Usuário sem permissão — peça ao administrador"**: ele não está na lista. O administrador cria o
   usuário em Ajustes → Conta com o mesmo nome; se a conta já existia, ela passa a ter acesso com a senha nova.
 - **"O script do Google ainda está na versão antiga"** ao criar usuário: falta o passo 5.
+- **O WhatsApp parou de chegar pela nuvem** depois de publicar: abra o editor, rode **testarRedator** (isso autoriza as
+  permissões novas) e publique de novo (passo 5).
 
 ## Como funciona (para referência)
 - O script só aceita quem entrou na Cesta com um usuário cadastrado na lista de usuários; e-mail `@reidogado.com.br` fora da lista
   é recusado. Criar e tirar usuário só para quem é administrador.
 - "Tirar acesso" apaga o usuário da lista e o acesso ao banco: ele não entra mais (para voltar, crie de novo).
 - Trocar a própria senha continua em Ajustes → Conta → Trocar minha senha.
+- O texto da IA passa por duas conferências antes de sair: a da própria IA (uma 2ª chamada que aprova ou reprova cada texto;
+  se ela falhar, nada da IA sai) e a da Cesta (regras fixas no código e o revisor). Reprovado = sai o texto fixo.
+- As cópias das regras do banco ficam em Propriedades do script (`REGRAS_ANTES` e `REGRAS_ANTES_<data>`) e no banco, em `backup_regras/<data>`.
 - Proteção da leitura do WhatsApp: o redator aceita no máximo 20 chamadas por minuto e 200 por hora, e no máximo 1.500 consultas
   de login por dia. Passou disso, responde "ocupado" sem consultar nada, e a leitura do WhatsApp não fica sem cota.
 - A versão de teste da Cesta tem um limite à parte de 100 mensagens por dia, e nela o redator vem desligado.
