@@ -4656,7 +4656,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.16.1', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.17.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
