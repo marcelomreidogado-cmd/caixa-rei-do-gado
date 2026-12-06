@@ -80,36 +80,65 @@ function hoje_() { return Utilities.formatDate(new Date(), 'America/Sao_Paulo', 
 function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
 
 // confere o login da Cesta (Firebase Auth): accounts:lookup com a chave pública; guarda 10 min por token
+// sem rede: o token precisa ser do projeto da Cesta, não vencido e com e-mail do domínio (senão nem consulta o Google)
+var PROJETO = 'rei-do-gado-catalogo-2026';
+function jwtOk_(tok) {
+  try {
+    var p = String(tok).split('.'); if (p.length !== 3) return false;
+    var b = p[1].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+    var j = JSON.parse(Utilities.newBlob(Utilities.base64Decode(b)).getDataAsString());
+    return j.aud === PROJETO && j.iss === 'https://securetoken.google.com/' + PROJETO && +j.exp * 1000 > Date.now() && String(j.email || '').toLowerCase().slice(-DOMINIO.length) === DOMINIO;
+  } catch (e) { return false; }
+}
+// contador no CacheService (não precisa ser exato); devolve o valor depois de somar
+function contar_(k, ttl) { var c = CacheService.getScriptCache(), v = (parseInt(c.get(k), 10) || 0) + 1; c.put(k, String(v), ttl); return v; }
+// teto das chamadas do redator: por minuto, por hora e de consultas de login por dia (a cota de UrlFetch é a mesma da leitura do WhatsApp)
+var MAX_MIN = 20, MAX_HORA = 200, MAX_LOOKUP_DIA = 1500;
+function ocupado_() {
+  var ag = new Date(), m = Utilities.formatDate(ag, 'America/Sao_Paulo', 'yyyyMMddHHmm'), h = m.slice(0, 10);
+  return contar_('rl_m_' + m, 120) > MAX_MIN || contar_('rl_h_' + h, 3700) > MAX_HORA;
+}
+// o nome do login precisa estar cadastrado em usuarios/{nome} da Cesta (lido com o acesso do dono do script; 5 min de cache)
+function usuarioCadastrado_(email) {
+  var nome = String(email).slice(0, -DOMINIO.length).toLowerCase(); if (!/^[a-z0-9._-]{2,40}$/.test(nome) || /[.#$\[\]\/]/.test(nome)) return false;
+  var c = CacheService.getScriptCache(), v = c.get('us_' + nome); if (v) return v === '1';
+  var u = null; try { u = fb_('get', 'usuarios/' + nome); } catch (e) { return false; }
+  var ok = !!(u && typeof u === 'object'); c.put('us_' + nome, ok ? '1' : '0', 300); return ok;
+}
 function emailDoToken_(tok) {
-  if (!tok || String(tok).length < 100) return '';
+  if (!tok || String(tok).length < 100 || !jwtOk_(tok)) return '';
   var h = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(tok))).slice(0, 40);
   var cache = CacheService.getScriptCache(), v = cache.get('tk_' + h);
   if (v) return v === '-' ? '' : v;
+  if (contar_('lk_' + hoje_(), 21600) > MAX_LOOKUP_DIA) return '';
   var r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + CHAVE_PUBLICA,
     { method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: String(tok) }), muteHttpExceptions: true });
   var em = '';
-  if (r.getResponseCode() === 200) { var j = JSON.parse(r.getContentText() || '{}'); em = String((j.users && j.users[0] && j.users[0].email) || '').toLowerCase(); }
-  cache.put('tk_' + h, em || '-', 600);
+  if (r.getResponseCode() === 200) { var j = JSON.parse(r.getContentText() || '{}'), us = j.users && j.users[0]; if (us && !us.disabled) em = String(us.email || '').toLowerCase(); }
+  cache.put('tk_' + h, em || '-', 300);
   return em;
 }
-function limiteDia_() { var v = parseInt(prop_('LIMITE_DIA'), 10); return v > 0 ? v : LIMITE_DIA_PADRAO; }
-function usoHoje_() { return parseInt(prop_('uso_' + hoje_()), 10) || 0; }
+var LIMITE_TESTE = 100; // a versão de teste da Cesta tem um limite à parte
+function limiteDia_(t) { if (t) return LIMITE_TESTE; var v = parseInt(prop_('LIMITE_DIA'), 10); return v > 0 ? v : LIMITE_DIA_PADRAO; }
+function chaveUso_(t) { return (t ? 'usoT_' : 'uso_') + hoje_(); }
+function usoHoje_(t) { return parseInt(prop_(chaveUso_(t)), 10) || 0; }
 // reserva n mensagens do limite do dia (com trava, para dois computadores ao mesmo tempo); devolve false se passar
-function reservar_(n) {
+function reservar_(n, t) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
-    var pr = PropertiesService.getScriptProperties(), k = 'uso_' + hoje_(), u = parseInt(pr.getProperty(k), 10) || 0;
-    if (u + n > limiteDia_()) return false;
+    var pr = PropertiesService.getScriptProperties(), k = chaveUso_(t), u = parseInt(pr.getProperty(k), 10) || 0;
+    if (u + n > limiteDia_(t)) return false;
     pr.setProperty(k, String(u + n));
     // apaga contadores de dias antigos (fica só a última semana)
     var lim = Utilities.formatDate(new Date(Date.now() - 7 * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
-    pr.getKeys().forEach(function (x) { if (/^uso_\d{4}-\d{2}-\d{2}$/.test(x) && x.slice(4) < lim) pr.deleteProperty(x); });
+    pr.getKeys().forEach(function (x) { var m = /^usoT?_(\d{4}-\d{2}-\d{2})$/.exec(x); if (m && m[1] < lim) pr.deleteProperty(x); });
     return true;
   } finally { lock.releaseLock(); }
 }
-function devolver_(n) {
+function devolver_(n, t) {
+  if (!(n > 0)) return;
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
-  try { var pr = PropertiesService.getScriptProperties(), k = 'uso_' + hoje_(), u = parseInt(pr.getProperty(k), 10) || 0; pr.setProperty(k, String(Math.max(0, u - n))); }
+  try { var pr = PropertiesService.getScriptProperties(), k = chaveUso_(t), u = parseInt(pr.getProperty(k), 10) || 0; pr.setProperty(k, String(Math.max(0, u - n))); }
   finally { lock.releaseLock(); }
 }
 
@@ -124,6 +153,7 @@ var REGRAS_IA = [
   'Se escrever o nome da loja, escreva sempre completo: "Rei do Gado Coronel", "Rei do Gado Correas" ou "Rei do Gado Bingen" (nunca só "Coronel").',
   'Respeite "recusas" (nunca ofereça esses produtos) e use "preferencias" e "ultimasMensagens" só para acertar o tom (nunca copie o que o cliente escreveu, nunca fale de reclamação).',
   'Varie o jeito de escrever entre os clientes; não repita a mesma frase para todos.',
+  'Fale só da linha do cliente: não cite churrasco, brasa, grelha, espeto ou hambúrguer se a linha não for essa; nunca cite outra loja, dia da semana, horário, entrega, pagamento ou desculpas.',
   'Responda APENAS com um objeto JSON válido, sem comentários e sem texto antes ou depois: {"<id>": "<texto>", ...}, com uma chave para cada id recebido.'
 ].join('\n');
 
@@ -164,35 +194,43 @@ function limpar_(it) {
 function lerJSON_(t) { t = String(t || ''); var a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
 
 function redator_(b) {
+  var t = !!b.teste, n0 = 0, reservado = false;
   try {
+    if (ocupado_()) return json_({ erro: 'ocupado' }); // antes de qualquer consulta (protege a cota da leitura do WhatsApp)
     var em = emailDoToken_(b.token);
-    if (!em || em.slice(-DOMINIO.length) !== DOMINIO) return json_({ erro: 'login' });
+    if (!em || em.slice(-DOMINIO.length) !== DOMINIO || !usuarioCadastrado_(em)) return json_({ erro: 'login' });
     var chave = prop_('ANTHROPIC_KEY');
-    if (b.acao === 'status') return json_(chave ? { ok: true, chave: true, uso: usoHoje_(), limite: limiteDia_(), modelo: prop_('MODELO') || MODELO_PADRAO } : { erro: 'sem chave' });
+    if (b.acao === 'status') return json_(chave ? { ok: true, chave: true, uso: usoHoje_(t), limite: limiteDia_(t), modelo: prop_('MODELO') || MODELO_PADRAO } : { erro: 'sem chave' });
     if (b.acao !== 'redigir') return json_({ erro: 'ação desconhecida' });
     if (!chave) return json_({ erro: 'sem chave' });
-    var itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, MAX_POR_CHAMADA).map(limpar_).filter(function (x) { return x.id; });
-    if (!itens.length) return json_({ ok: true, textos: {}, uso: usoHoje_(), limite: limiteDia_() });
-    if (!reservar_(itens.length)) return json_({ erro: 'limite do dia', uso: usoHoje_(), limite: limiteDia_() });
+    var itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, MAX_POR_CHAMADA).map(limpar_).filter(function (x) { return x.id && !/[.#$\[\]\/]/.test(x.id); });
+    if (!itens.length) return json_({ ok: true, textos: {}, uso: usoHoje_(t), limite: limiteDia_(t) });
+    n0 = itens.length; if (!reservar_(n0, t)) return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); reservado = true;
     var modelo = prop_('MODELO') || MODELO_PADRAO, r;
     try {
       r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true,
         headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-        payload: JSON.stringify({ model: modelo, max_tokens: 120 * itens.length + 200, temperature: 0.8, system: sistemaIA_(),
+        payload: JSON.stringify({ model: modelo, max_tokens: 120 * itens.length + 200, temperature: 0.7, system: sistemaIA_(),
           messages: [{ role: 'user', content: 'Escreva o meio da mensagem de cada cliente abaixo e devolva só o JSON {id: texto}.\n' + JSON.stringify({ itens: itens }) }] })
       });
-    } catch (x) { devolver_(itens.length); return json_({ erro: 'IA fora do ar' }); }
-    if (r.getResponseCode() !== 200) { devolver_(itens.length); console.error('anthropic', r.getResponseCode(), r.getContentText().slice(0, 300)); return json_({ erro: 'IA respondeu ' + r.getResponseCode() }); }
+    } catch (x) { devolver_(n0, t); return json_({ erro: 'IA fora do ar' }); }
+    if (r.getResponseCode() !== 200) { devolver_(n0, t); console.error('anthropic', r.getResponseCode(), r.getContentText().slice(0, 300)); return json_({ erro: 'IA respondeu ' + r.getResponseCode() }); }
     var j = JSON.parse(r.getContentText() || '{}'), txt = ((j.content || []).filter(function (c) { return c.type === 'text'; })[0] || {}).text || '';
     var o = lerJSON_(txt) || {}, textos = {};
-    itens.forEach(function (it) { var t = o[it.id]; if (typeof t === 'string' && t.trim()) textos[it.id] = t.trim().slice(0, 300); });
-    return json_({ ok: true, textos: textos, uso: usoHoje_(), limite: limiteDia_(), modelo: modelo });
+    itens.forEach(function (it) { var tx = o[it.id]; if (typeof tx === 'string' && tx.trim()) textos[it.id] = tx.trim().slice(0, 300); });
+    var nT = Object.keys(textos).length; devolver_(n0 - nT, t); // o que a IA não devolveu (JSON cortado ou faltando id) volta para o limite
+    // grava no banco da Cesta também: se o navegador desistir por tempo, ele relê daqui antes de pagar de novo
+    var raiz = b.raiz === RAIZ + '/teste' ? RAIZ + '/teste' : RAIZ, dia = String(b.dia || '');
+    if (nT && dia === hoje_()) { try { var up = {}, emt = new Date().toISOString(); Object.keys(textos).forEach(function (id) { up[id] = { t: textos[id], em: emt, pc: 'script', m: modelo }; });
+      UrlFetchApp.fetch(DB + '/' + raiz + '/redacao/' + dia + '.json?access_token=' + ScriptApp.getOAuthToken(), { method: 'patch', contentType: 'application/json', payload: JSON.stringify(up), muteHttpExceptions: true }); } catch (x) { } }
+    return json_({ ok: true, textos: textos, uso: usoHoje_(t), limite: limiteDia_(t), modelo: modelo });
   } catch (err) {
+    if (reservado) try { devolver_(n0, t); } catch (x) { }
     console.error('redator', err && err.message);
     return json_({ erro: 'erro no script' });
   }
 }
 
 // Para conferir pelo editor (Executar → testarRedator): mostra se a chave está colada e o uso de hoje (não chama a IA).
-function testarRedator() { console.log('chave:', prop_('ANTHROPIC_KEY') ? 'ok' : 'FALTA', '· uso hoje:', usoHoje_(), 'de', limiteDia_(), '· modelo:', prop_('MODELO') || MODELO_PADRAO); }
+function testarRedator() { console.log('chave:', prop_('ANTHROPIC_KEY') ? 'ok' : 'FALTA', '· uso hoje:', usoHoje_(false), 'de', limiteDia_(false), '· modelo:', prop_('MODELO') || MODELO_PADRAO); }

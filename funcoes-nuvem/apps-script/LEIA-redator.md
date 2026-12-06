@@ -36,3 +36,9 @@ Importante: use sempre **Gerir implementações → Editar → Nova versão**. S
 - Na Cesta: **Ajustes → Redator das mensagens (IA) → Conferir agora**. Deve aparecer "pronto" e o uso de hoje.
 - Para desligar numa loja: **Ajustes → Regras de envio → Redator das mensagens (IA)**, desmarque a loja e salve.
 - Para comparar: **Painel → O que está funcionando → IA × fixo** (10% dos clientes de cada loja ficam sempre com o texto fixo).
+
+## Segurança (revisão de 06/12)
+- O script só aceita quem entrou na Cesta com um usuário **cadastrado** em Ajustes → Conta (lista `usuarios` da Cesta). E-mail `@reidogado.com.br` que não está na lista é recusado. O login `caixa` (sem cadastro) não usa o redator: o texto sai pelo motor fixo.
+- **Pendente, decisão do Marcelo:** o Firebase ainda deixa criar conta nova pela chave pública (cadastro público ligado). Isso já valia para o banco antes do redator. Para fechar, seria preciso desligar "Ativar criação" em Authentication → Configurações e passar o "Criar usuário" de Ajustes → Conta para o script. Não foi mexido, porque muda o login.
+- Proteção da leitura do WhatsApp: o redator aceita no máximo 20 chamadas por minuto e 200 por hora, e no máximo 1.500 consultas de login por dia. Passou disso, responde "ocupado" sem consultar nada, e a leitura do WhatsApp não fica sem cota.
+- A versão de teste da Cesta tem um limite à parte: 100 mensagens por dia.
