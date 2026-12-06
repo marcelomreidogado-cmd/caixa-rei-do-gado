@@ -4338,13 +4338,13 @@ function respostaSugerida0(t){ if(!t||!t.c) return ''; var c=t.c, it=linhaTempo(
   if(/\b(PIX|CHAVE|PAGAMENTO|CARTAO|TRANSFERENCIA)\b/.test(n)) return pronta(/PIX|PAGAMENTO/)||'Já te passo os dados do pagamento, '+nome+'!';
   if(/\b(QUE HORAS|HORARIO|ABERTO|ABRE|FECHA|FUNCIONA)\b/.test(n)) return pronta(/HORARIO|FUNCIONAMENTO/)||'Já te confirmo o horário certinho, '+nome+'!';
   if(/\b(CARDAPIO|TABELA|LISTA DE PRECOS?)\b/.test(n)) return pronta(/CARDAPIO|TABELA|PRECO/)||'Já te mando, '+nome+'!';
-  if(/\b(QUANTO|VALOR|PRECO|QTO|TA SAINDO|ESTA SAINDO)\b/.test(n)&&!/PEDIDO|TOTAL|TEMPO|ENTREGA|FRETE|DEMORA/.test(n)&&cs.length===1){ var cP=prodsDoCorte(cs[0]).filter(function(p){ return p.ativo&&!p.promo&&precoAtual(p.chave,t.loja||c.loja); }), eP=cP.length===1?cP[0]:null, pP=eP?precoAtual(eP.chave,t.loja||c.loja):null; if(pP) return (fem(cs[0])?'A ':'O ')+itens+' está saindo a '+brl(pP.v)+' '+pP.un+', '+nome+'. Quer que eu separe pra você?'; }
+  if(/\b(QUANTO|VALOR|PRECO|QTO|TA SAINDO|ESTA SAINDO)\b/.test(n)&&!/PEDIDO|TOTAL|TEMPO|ENTREGA|FRETE|DEMORA/.test(n)&&cs.length===1){ var cP=prodsDoCorte(cs[0]).filter(function(p){ return p.ativo&&!p.promo&&precoAtual(p.chave,t.loja||c.loja); }), eP=cP.length===1?cP[0]:null, pP=eP?precoAtual(eP.chave,t.loja||c.loja):null; if(pP) return (fem(cs[0])?'A ':'O ')+itens+' está saindo a '+brl(pP.v)+' '+pP.un+', '+nome+'. Vai querer?'; } /* 06/12: perguntar preço não é pedir para separar */
   if(/\b(QUANTO|VALOR|PRECO|QTO|TA SAINDO|ESTA SAINDO)\b/.test(n)) return 'Vou confirmar o valor'+(itens?' '+art+itens:'')+' e já te passo, '+nome+'!';
   if(/\b(QUERO|QUERIA|SEPARA|SEPARE|SEPARAR|RESERVA|RESERVAR|VOU QUERER|ME VE|MANDA|MANDE|ENCOMENDA|TEM COMO)\b/.test(n)){ var prA=prepFrase(n); /* pedido do cliente: a loja faz do jeito que ele pediu */
     if(cs.length===1){ var tp=tipoPreparo(cs[0]), fmk=fem(cs[0]), pk=prA?'':(tp&&tp!=='hb'?(perfilCliente(c).preparo||{})[cs[0]]:''), pk=pk&&!preparoPermitido(tp,pk,formasDoCliente(c,cs[0]))?'':pk, perg=tp&&tp!=='hb'?perguntaPreparo(c,cs[0],tp,fmk,itens,1):''; perg=perg?perg+' ':'';
       return 'Combinado, '+nome+'! Já separo '+itens+(prA?' '+generoPrep(prA,fmk):pk?' '+generoPrep(pk,fmk)+', como da última vez':'')+'. '+(prA||pk?'':perg)+'Vai retirar ou prefere entrega?'; }
     return 'Combinado, '+nome+'! Já separo'+(itens?' '+itens:' pra você')+'. Vai retirar ou prefere entrega?'; }
-  if(/\?/.test(u.txt)&&cs.length) return 'Tem sim, '+nome+'! Quer que eu separe '+itens+' pra você?';
+  if(/\?/.test(u.txt)&&cs.length) return 'Tem sim, '+nome+'! Vai querer '+itens+'?'; /* 06/12: perguntar se tem não é pedir para separar */
   if(encerraConversa(u.txt)) return 'Nós que agradecemos, '+nome+'! Qualquer coisa é só chamar.';
   return ''; }
 
@@ -4743,7 +4743,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.18.1', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.18.2', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -5300,7 +5300,7 @@ var BIB5={
   posvenda:['{a:Obrigado|Obrigada} pela primeira compra! O que achou {do_p1}? Na próxima, posso te indicar outro corte.','Quero saber: como ficou {o_p1}? Se quiser provar outro corte, é só me falar.'],
   novo:['{a:Obrigado|Obrigada} pela confiança! Como ficou {o_p1}?','Que bom ter você com a gente! Gostou {do_p1}? Quando quiser, é só me chamar.'],
   padrao:['Recebemos {p} hoje e me lembrei de você! Vai querer?','Hoje tem {p} do jeito que você gosta. Vai querer?','Chegou {p} e me lembrei de você. Vai querer?'],
-  reativar_risco:['Faz um tempinho que não te vejo por aqui. Está tudo bem?','Senti sua falta essas semanas! Está tudo bem por aí?'],
+  reativar_risco:['Faz um tempinho que não te vejo por aqui. Está tudo bem?','Senti sua falta por aqui! Está tudo bem por aí?'],
   reativar_inativo:['Faz {tempo} que não te vejo por aqui e me lembrei de você. Está tudo bem?','Passando pra saber de você. Quando quiser, é só me chamar.'],
   sem_cesta:['Passando pra agradecer a preferência. Quando precisar, é só me chamar.'],
   sair:'Para não receber mais mensagens, responda SAIR.'};
@@ -5576,7 +5576,7 @@ function montarSug(c,foco,modo){ var o=ofertaHoje(c,foco); o.itens=itensOferta(o
   if(chegadaTxt(corpo.t)&&!/\{chegou\}/.test(corpo.t)&&o.itens.length&&!o.itens.every(chgOk(corpo.t))){ var icF=itensOferta(o.itens.filter(chgOk(corpo.t))); if(icF.length&&!o.escolhaEquipe) o.itens=icF; else { var baseNF=base.filter(function(t){ return !chegadaTxt(t)&&!(RE_POSV_TXT.test(t)&&!carnePV(o.itens[0])); }); if(!baseNF.length) baseNF=BIB_NEUTRO.slice(); base=base.concat(BIB_NEUTRO.filter(function(t){ return base.indexOf(t)<0; })); corpo=escolherCorpo(c,sit,baseNF,seed,bon); corpo={t:corpo.t,i:base.indexOf(corpo.t)}; } }
   if(RE_PREP_TXT.test(corpo.t)&&o.itens.length&&!o.itens.every(ehCarnePrep)){ var icP=itensOferta(o.itens.filter(ehCarnePrep)); if(icP.length&&!o.escolhaEquipe) o.itens=icP; else { var baseNP=base.filter(function(t){ return !RE_PREP_TXT.test(t)&&(!chegadaTxt(t)||/\{chegou\}/.test(t)||o.itens.every(chgOk(t))); }); if(!baseNP.length) baseNP=BIB_NEUTRO.slice(); base=base.concat(BIB_NEUTRO.filter(function(t){ return base.indexOf(t)<0; })); corpo=escolherCorpo(c,sit,baseNP,seed,bon); corpo={t:corpo.t,i:base.indexOf(corpo.t)}; } }
   if(/\{(chegou|separar)\}/.test(corpo.t)&&o.itens.length>1) o.itens=o.itens.slice(0,1); var aprX=apr.filter(function(x){ return x.t===corpo.t; })[0]||null, p1=o.itens[0], fm=p1?fem(p1.produto)||fem(p1.nome.toUpperCase()):false;
-  var vars={p:listaPT(o.itens.map(function(x){ return x.nome; })),p1:p1?p1.nome:'',Seu_p1:p1?(fm?'Sua ':'Seu ')+p1.nome:'',seu_p1:p1?(fm?'sua ':'seu ')+p1.nome:'',o_p1:p1?(fm?'a ':'o ')+p1.nome:'',do_p1:p1?(fm?'da ':'do ')+p1.nome:'',tempo:tempoHumano(c.recencia),chegou:chegouTxt(o,seed),preparo:preparoTxt(c,p1),separar:separarTxt(c,p1)};
+  var vars={p:listaPT(o.itens.map(function(x){ return x.nome; })),p1:p1?p1.nome:'',Seu_p1:p1?(fm?'Sua ':'Seu ')+p1.nome:'',seu_p1:p1?(fm?'sua ':'seu ')+p1.nome:'',o_p1:p1?(fm?'a ':'o ')+p1.nome:'',do_p1:p1?(fm?'da ':'do ')+p1.nome:'',tempo:'um tempo',chegou:chegouTxt(o,seed),preparo:preparoTxt(c,p1),separar:separarTxt(c,p1)};
   var r=comporMsg(c,{corpo:corpo.t,vars:vars,seed:seed});
   if(o.itens.length>1&&!o.escolhaEquipe&&tamMsg(r.txt)>LIMITE_MSG){ o.itens=o.itens.slice(0,1); vars.p=o.itens[0].nome; vars.chegou=chegouTxt(o,seed); r=comporMsg(c,{corpo:corpo.t,vars:vars,seed:seed}); }
   if(tamMsg(r.txt)>LIMITE_MSG){ var curtos=base.filter(function(t){ return t&&t!==corpo.t&&blocoCombina(t,c)&&(!RE_PREP_TXT.test(t)||o.itens.every(ehCarnePrep))&&(!/\{chegou\}/.test(t)||vars.chegou)&&(/\{chegou\}/.test(t)||!chegadaTxt(t)||o.itens.every(chgOk(t)))&&(!RE_POSV_TXT.test(t)||carnePV(o.itens[0])); }).sort(function(a,b){ return a.length-b.length; });
@@ -5614,7 +5614,7 @@ function trocarProduto(c,k){ S.escolha=S.escolha||{}; var fmL=S.focoModal&&S.foc
 var RE_TEXTO_FEEDBACK=/aconteceu|n[aã]o agradou|me conta|conta pra gente|conte para a gente|queria saber de voc|queremos entender|queria entender|sentimos (a sua )?falta|senti sua falta/i;
 function varsTextoLoja(c,base,extra){ var A=astro(c), its=itensOferta(base.itens||[]);
   return Object.assign({fav:listaPT(its.map(function(x){return x.nome;}))||'os seus produtos de sempre',itens:listaPT(its.map(function(x){return x.nome;})),cesta:'pedido de sempre',
-    corte:A.cortes&&A.cortes[0]?String(A.cortes[0]).toLowerCase():'',dia:A.diaFav!=null?DSEM[A.diaFav]:'fim de semana',comp:base.comp?base.comp.nome:'',tempo:tempoHumano(c.recencia),quem:'',atendente:'a equipe'},extra||{}); }
+    corte:A.cortes&&A.cortes[0]?String(A.cortes[0]).toLowerCase():'',dia:A.diaFav!=null?DSEM[A.diaFav]:'fim de semana',comp:base.comp?base.comp.nome:'',tempo:'um tempo',quem:'',atendente:'a equipe'},extra||{}); }
 function sgTextoLoja(c,textos,chave,o){ var ts=String(textos||'').split(/\n\s*---\s*\n/).map(function(x){ return x.trim(); }).filter(Boolean); if(!ts.length) ts=['[escreva a mensagem]'];
   var usados={}; contatosDe(c).slice(0,8).forEach(function(r){ if(r.vh) usados[r.vh]=1; });
   var okT=ts.map(function(t,i){ return i; }).filter(function(i){ return blocoCombina(ts[i],c); }); if(!okT.length) okT=ts.map(function(t,i){ return i; });
@@ -5685,7 +5685,7 @@ function sgReconq(c){ var cfg=rqCfg(), ab=abordagemDe(c,cfg), sit='reconquista_'
   ls=ls.filter(function(t){ return !RE_FRESCO.test(t)&&!lojaSemRei(t)&&(p1||!reP.test(t))&&(!chegadaTxt(t)||(p1&&chegadaOk(t,p1))); }); /* "chegou" só com carne fresca */ if(!ls.length) ls=['{vinculo}{oferta} Posso te ajudar com algo?'];
   var t=escolherCorpo(c,sit,ls,seed,bon), aprX=apr.filter(function(x){ return x.t===t.t; })[0]||null, fm=p1?fem(p1.produto)||fem(p1.nome.toUpperCase()):false, antigo=/:\s*\{oferta\}/.test(t.t);
   var vd=cfg.validade&&cfg.validade>=hoje()?cfg.validade:addDias(hoje(),cfg.validadeDias||RQ_DIAS_VAL), val=' até '+dBR(vd).slice(0,5);
-  var vars={tempo:tempoHumano(c.recencia),vinculo:vinculoDe(c,seed),oferta:antigo?cfg.oferta:(cfg.oferta?' Pra você voltar, tem '+cfg.oferta+val+'.':''),validade:antigo?val:'',
+  var vars={tempo:'um tempo' /* 06/12 (Marcelo): "Faz um tempo", sem contar meses */,vinculo:vinculoDe(c,seed),oferta:antigo?cfg.oferta:(cfg.oferta?' Pra você voltar, tem '+cfg.oferta+val+'.':''),validade:antigo?val:'',
     p:p1?p1.nome:'',p1:p1?p1.nome:'',Seu_p1:p1?(fm?'Sua ':'Seu ')+p1.nome:'',seu_p1:p1?(fm?'sua ':'seu ')+p1.nome:'',o_p1:p1?(fm?'a ':'o ')+p1.nome:'',do_p1:p1?(fm?'da ':'do ')+p1.nome:''};
   var r=comporMsg(c,{corpo:t.t,seed:seed,vars:vars,salvar:true,cta:'neutro'});
   if(tamMsg(r.txt)>LIMITE_MSG){ /* passou de 200: tenta os outros textos, do mais curto ao mais longo (v5.12) */ var alt=ls.filter(function(x){ return x!==t.t&&(/:\s*\{oferta\}/.test(x)===antigo); }).sort(function(a1,b1){ return a1.length-b1.length; }); for(var ai=0;ai<alt.length;ai++){ var r2=comporMsg(c,{corpo:alt[ai],seed:seed,vars:vars,salvar:true,cta:'neutro'}); if(tamMsg(r2.txt)<=LIMITE_MSG){ r=r2; t={t:alt[ai],i:'c'+ai}; aprX=apr.filter(function(x){ return x.t===alt[ai]; })[0]||null; break; } } }
