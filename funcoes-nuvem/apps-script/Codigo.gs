@@ -175,7 +175,7 @@ var EXEMPLOS_IA = [
   'apresentar: Já provou a picanha? Também trabalhamos com produtos para churrasco.',
   'convite: Sexta pede hambúrguer! Que tal o hambúrguer de fraldinha com bacon hoje à noite?',
   'convite: Hambúrguer em casa hoje? O hambúrguer de costela Angus com pão brioche fica completo.',
-  'convite: Bateu vontade de hambúrguer? Que tal o hambúrguer de picanha hoje?'
+  'convite: Bateu vontade de hambúrguer? Hoje combina com o hambúrguer de picanha.'
 ].join('\n');
 
 function sistemaIA_() { return REGRAS_IA + '\n\nExemplos reais da equipe (tom; o produto de cada um é só exemplo):\n' + EXEMPLOS_IA; }
