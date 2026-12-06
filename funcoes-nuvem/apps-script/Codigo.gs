@@ -32,7 +32,7 @@ function doPost(e) {
   // v5.18: o redator da Cesta manda {acao:'redigir'|'status', token, itens}. O webhook da Uazapi nunca manda "acao".
   var corpoR = null;
   try { corpoR = JSON.parse((e && e.postData && e.postData.contents) || ''); } catch (x) { corpoR = null; }
-  if (corpoR && typeof corpoR === 'object' && !Array.isArray(corpoR) && typeof corpoR.acao === 'string') return redator_(corpoR);
+  if (corpoR && typeof corpoR === 'object' && !Array.isArray(corpoR) && typeof corpoR.acao === 'string') return /^(criarUsuario|tirarUsuario)$/.test(corpoR.acao) ? usuarios_(corpoR) : redator_(corpoR);
   try {
     var p = (e && e.parameter) || {};
     var loja = String(p.loja || '').toUpperCase(), k = String(p.k || '');
@@ -234,3 +234,153 @@ function redator_(b) {
 
 // Para conferir pelo editor (Executar → testarRedator): mostra se a chave está colada e o uso de hoje (não chama a IA).
 function testarRedator() { console.log('chave:', prop_('ANTHROPIC_KEY') ? 'ok' : 'FALTA', '· uso hoje:', usoHoje_(false), 'de', limiteDia_(false), '· modelo:', prop_('MODELO') || MODELO_PADRAO); }
+
+
+// ======================= CADASTRO FECHADO (06/12/2026, autorizado pelo Marcelo) =======================
+// Só o administrador cria usuários (pela Cesta → Ajustes → Conta, que chama este script) e o banco só abre para quem está em
+// cesta_rei_do_gado/acesso/{uid}. fecharCadastro() roda UMA vez pelo editor; voltarCadastro() desfaz em emergência.
+var IT = 'https://identitytoolkit.googleapis.com';
+var REGRA_ACESSO = "root.child('cesta_rei_do_gado/acesso/'+auth.uid).exists()";
+
+// chamada às APIs de administrador do Google com o acesso do dono do script (a cota vai para o projeto da Cesta)
+function gapi_(metodo, url, corpo) {
+  var op = { method: metodo, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': PROJETO } };
+  if (corpo !== undefined) { op.contentType = 'application/json'; op.payload = JSON.stringify(corpo); }
+  var r = UrlFetchApp.fetch(url, op), c = r.getResponseCode(), t = r.getContentText(), j = null;
+  try { j = JSON.parse(t || 'null'); } catch (e) { j = null; }
+  if (c >= 300) { var m = (j && j.error && j.error.message) || String(t).slice(0, 200); var er = new Error('Google respondeu ' + c + ': ' + m); er.msg = m; er.codigo = c; throw er; }
+  return j;
+}
+function contasAuth_() {
+  var out = [], tk = '';
+  do {
+    var j = gapi_('get', IT + '/v1/projects/' + PROJETO + '/accounts:batchGet?maxResults=500' + (tk ? '&nextPageToken=' + encodeURIComponent(tk) : ''));
+    ((j && j.users) || []).forEach(function (u) { out.push(u); }); tk = (j && j.nextPageToken) || '';
+  } while (tk);
+  return out;
+}
+function nomeDoEmail_(em) { em = String(em || '').toLowerCase(); return em.slice(-DOMINIO.length) === DOMINIO ? em.slice(0, -DOMINIO.length) : ''; }
+function lerRegras_() {
+  var r = UrlFetchApp.fetch(DB + '/.settings/rules.json?access_token=' + ScriptApp.getOAuthToken(), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('não consegui ler as regras do banco (' + r.getResponseCode() + ')');
+  return r.getContentText();
+}
+function gravarRegras_(texto) {
+  var r = UrlFetchApp.fetch(DB + '/.settings/rules.json?access_token=' + ScriptApp.getOAuthToken(), { method: 'put', contentType: 'application/json', payload: texto, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('o banco recusou as regras novas (' + r.getResponseCode() + '): ' + r.getContentText().slice(0, 200));
+}
+// tira comentários // e /* */ fora de textos (as regras do Firebase aceitam comentários)
+function semComentarios_(t) {
+  var o = '', i = 0, n = t.length, str = null;
+  while (i < n) {
+    var ch = t[i], nx = t[i + 1];
+    if (str) { o += ch; if (ch === '\\') { o += nx || ''; i += 2; continue; } if (ch === str) str = null; i++; continue; }
+    if (ch === '"' || ch === "'") { str = ch; o += ch; i++; continue; }
+    if (ch === '/' && nx === '/') { while (i < n && t[i] !== '\n') i++; continue; }
+    if (ch === '/' && nx === '*') { i += 2; while (i < n && !(t[i] === '*' && t[i + 1] === '/')) i++; i += 2; continue; }
+    o += ch; i++;
+  }
+  return o;
+}
+// cada ".read"/".write" que libera alguma coisa passa a exigir também o acesso (true → só acesso; texto → (texto) && acesso; false fica)
+function endurecer_(no) {
+  if (!no || typeof no !== 'object' || Array.isArray(no)) return no;
+  var o = {};
+  Object.keys(no).forEach(function (k) {
+    var v = no[k];
+    if (k === '.read' || k === '.write') {
+      if (v === true) o[k] = 'auth != null && ' + REGRA_ACESSO;
+      else if (typeof v === 'string' && v.trim() !== 'false') o[k] = v.indexOf('cesta_rei_do_gado/acesso/') >= 0 ? v : '(' + v + ') && auth != null && ' + REGRA_ACESSO;
+      else o[k] = v;
+    } else o[k] = endurecer_(v);
+  });
+  return o;
+}
+function urlConfig_() { return IT + '/admin/v2/projects/' + PROJETO + '/config'; }
+
+// RODE UMA VEZ pelo editor (Executar → fecharCadastro). Pode rodar de novo sem estragar nada.
+function fecharCadastro() { return fecharCadastro_({}); }
+function fecharCadastro_(op) {
+  var pr = PropertiesService.getScriptProperties(), log = function (t) { console.log(t); }, res = { ok: false, acesso: {}, fora: [] };
+  var us = fb_('get', 'usuarios') || {}, nomes = Object.keys(us);
+  if (!nomes.length) { log('PAROU: a lista de usuários da Cesta está vazia. Nada foi mudado.'); res.motivo = 'sem usuarios'; return res; }
+  // a) contas do login × lista de usuários
+  var contas = contasAuth_(), achou = {};
+  contas.forEach(function (u) {
+    var nome = nomeDoEmail_(u.email);
+    if (nome && us[nome] && !u.disabled) { res.acesso[u.localId] = nome; achou[nome] = 1; }
+    else res.fora.push({ email: String(u.email || '(sem e-mail)'), uid: u.localId, ultimoLogin: u.lastLoginAt ? new Date(+u.lastLoginAt).toISOString() : '', desativada: !!u.disabled });
+  });
+  log('Com acesso: ' + Object.keys(res.acesso).map(function (k) { return res.acesso[k]; }).join(', '));
+  log('Ficam de fora (contas que não estão na lista de usuários da Cesta): ' + (res.fora.length ? res.fora.map(function (f) { return f.email + (f.desativada ? ' (desativada)' : '') + (f.ultimoLogin ? ' · último login ' + f.ultimoLogin.slice(0, 10) : ''); }).join(', ') : 'nenhuma'));
+  // b) todo usuário da lista precisa ter conta ativa; conta de fora usada nos últimos 7 dias também para (a loja pode estar usando)
+  var falta = nomes.filter(function (n) { return !achou[n]; });
+  if (falta.length) { log('PAROU: estes usuários da Cesta não têm conta ativa no login: ' + falta.join(', ') + '. Nada foi mudado.'); res.motivo = 'falta: ' + falta.join(', '); return res; }
+  var recentes = res.fora.filter(function (f) { return !f.desativada && f.ultimoLogin && Date.now() - Date.parse(f.ultimoLogin) < 7 * 864e5; });
+  if (recentes.length && prop_('FECHAR_MESMO_ASSIM') !== 'sim') {
+    log('PAROU: estas contas de fora entraram nos últimos 7 dias e ficariam sem acesso: ' + recentes.map(function (f) { return f.email; }).join(', ') +
+      '. Cadastre-as na Cesta (Ajustes → Conta) ou, se não forem mais usadas, crie a propriedade FECHAR_MESMO_ASSIM = sim e rode de novo. Nada foi mudado.');
+    res.motivo = 'contas recentes de fora'; return res;
+  }
+  fb_('patch', 'acesso', res.acesso);
+  // c) regras: cópia das atuais (a primeira cópia nunca é sobrescrita) e as novas
+  var txt = lerRegras_(), regras;
+  try { regras = JSON.parse(semComentarios_(txt)); } catch (e) { log('PAROU: não consegui ler as regras atuais. O acesso foi gravado; as regras e o cadastro não foram mexidos.'); res.motivo = 'regras ilegíveis'; return res; }
+  if (!pr.getProperty('REGRAS_ANTES')) pr.setProperty('REGRAS_ANTES', txt);
+  log('Cópia das regras de antes (guardada em Propriedades do script → REGRAS_ANTES):\n' + pr.getProperty('REGRAS_ANTES'));
+  var novas = endurecer_(regras);
+  if (!novas.rules) { log('PAROU: as regras atuais não têm "rules". Nada mais foi mudado.'); res.motivo = 'regras sem rules'; return res; }
+  gravarRegras_(JSON.stringify(novas, null, 2)); res.regras = novas;
+  log('Regras novas:\n' + JSON.stringify(novas, null, 2));
+  // d) cadastro pelo navegador desligado (só esse campo)
+  var cfg = gapi_('get', urlConfig_()), antes = !!(cfg && cfg.client && cfg.client.permissions && cfg.client.permissions.disabledUserSignup);
+  if (pr.getProperty('CADASTRO_FECHADO_ANTES') == null) pr.setProperty('CADASTRO_FECHADO_ANTES', String(antes));
+  gapi_('patch', urlConfig_() + '?updateMask=client.permissions.disabledUserSignup', { client: { permissions: { disabledUserSignup: true } } });
+  log('PRONTO: cadastro pelo navegador desligado; o banco só abre para: ' + nomes.join(', ') + '.');
+  res.ok = true; return res;
+}
+// EMERGÊNCIA (Executar → voltarCadastro): volta as regras de antes e o cadastro como estava. A lista de acesso fica (não atrapalha).
+function voltarCadastro() {
+  var pr = PropertiesService.getScriptProperties(), r = pr.getProperty('REGRAS_ANTES'), c = pr.getProperty('CADASTRO_FECHADO_ANTES');
+  if (!r) { console.log('Não há cópia das regras (fecharCadastro não chegou a mudar as regras).'); }
+  else { gravarRegras_(r); console.log('Regras de antes de volta.'); }
+  gapi_('patch', urlConfig_() + '?updateMask=client.permissions.disabledUserSignup', { client: { permissions: { disabledUserSignup: c === 'true' } } });
+  console.log('Cadastro pelo navegador ' + (c === 'true' ? 'continua desligado (já era assim antes).' : 'ligado de novo.'));
+  return true;
+}
+// criarUsuario / tirarUsuario: só quem é "adm" em usuarios (lido na hora, sem cache)
+function usuarios_(b) {
+  try {
+    if (ocupado_()) return json_({ erro: 'ocupado' });
+    var em = emailDoToken_(b.token), eu = nomeDoEmail_(em); if (!eu) return json_({ erro: 'login' });
+    var meu = fb_('get', 'usuarios/' + eu); if (!meu || meu.papel !== 'adm') return json_({ erro: 'só o administrador cria ou tira usuários' });
+    var nome = String(b.nome || '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{2,30}$/.test(nome)) return json_({ erro: 'Use um nome de usuário só com letras e números, ex.: coronel.' });
+    var email = nome + DOMINIO;
+    if (b.acao === 'tirarUsuario') {
+      if (nome === eu) return json_({ erro: 'Você não pode tirar o seu próprio acesso.' });
+      var lk = gapi_('post', IT + '/v1/projects/' + PROJETO + '/accounts:lookup', { email: [email] }), u = lk && lk.users && lk.users[0], up = {};
+      up['usuarios/' + nome] = null; if (u && u.localId) up['acesso/' + u.localId] = null;
+      fb_('patch', '', up); CacheService.getScriptCache().remove('us_' + nome);
+      return json_({ ok: true, nome: nome });
+    }
+    var senha = String(b.senha || ''), papel = b.papel === 'adm' ? 'adm' : 'loja', loja = papel === 'loja' ? String(b.loja || '').toUpperCase() : '';
+    if (senha.length < 6) return json_({ erro: 'A senha precisa ter pelo menos 6 caracteres.' });
+    if (papel === 'loja' && LOJAS.indexOf(loja) < 0) return json_({ erro: 'Escolha a loja do usuário.' });
+    var uid = '', ja = false;
+    try { uid = gapi_('post', IT + '/v1/projects/' + PROJETO + '/accounts', { email: email, password: senha }).localId; }
+    catch (e) {
+      if (!/EMAIL_EXISTS/.test(e.msg || '')) throw e;
+      // a conta já existia fora da lista (ex.: caixa): passa a ter acesso com a senha nova
+      var lk2 = gapi_('post', IT + '/v1/projects/' + PROJETO + '/accounts:lookup', { email: [email] }), u2 = lk2 && lk2.users && lk2.users[0];
+      if (!u2) throw e; uid = u2.localId; ja = true;
+      gapi_('post', IT + '/v1/projects/' + PROJETO + '/accounts:update', { localId: uid, password: senha, disableUser: false });
+    }
+    var reg = { papel: papel, loja: loja, por: eu, em: new Date().toISOString() }, up2 = {};
+    up2['usuarios/' + nome] = reg; up2['acesso/' + uid] = nome; fb_('patch', '', up2); CacheService.getScriptCache().remove('us_' + nome);
+    return json_({ ok: true, nome: nome, usuario: reg, jaExistia: ja });
+  } catch (err) {
+    console.error('usuarios', err && err.message);
+    return json_({ erro: 'não consegui: ' + ((err && err.msg) || (err && err.message) || 'erro no script') });
+  }
+}
