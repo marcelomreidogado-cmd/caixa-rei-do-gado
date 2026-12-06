@@ -198,7 +198,7 @@ var REVISOR_IA = [
   'Reprove se o texto: cita produto, comida ou bebida que não está em "produtos" do brief (inclusive diminutivo, apelido ou genérico como cervejinha, uma gelada, cortes nobres);',
   'fala de preço, valor, desconto, promoção, condição, brinde, combo, quantidade, frete, entrega, pagamento, aplicativo, horário, dia, prazo, urgência ("só hoje", "corre", "última chance") ou qualquer promessa;',
   'diz fresco/fresquinho/novinho, anuncia chegada ou novidade, oferece preparo/corte/moído/bife/tempero; cita número que não está no brief; tem saudação, nome do cliente, assinatura ou SAIR;',
-  'cita outra loja que não a do brief; no objetivo "voltar" oferece ou pede produto (separar, reservar, levar, pedido, te aguardando); no "posvenda" oferece produto; fala de reclamação, desculpas ou problema; tem mais de uma pergunta; tem erro de português ou de gênero.',
+  'cita outra loja que não a do brief (em "repor", "boasvindas" e "apresentar" oferecer separar/reservar o produto da lista é PERMITIDO e não reprova); no objetivo "voltar" oferece ou pede produto (separar, reservar, levar, pedido, te aguardando); no "posvenda" oferece produto; fala de reclamação, desculpas ou problema; tem mais de uma pergunta; tem erro de português ou de gênero.',
   'Responda APENAS com JSON {"<id>": "ok"} ou {"<id>": "<motivo curto>"} para cada id recebido. Na dúvida, reprove.'
 ].join('\n');
 // 2ª chamada: devolve {id: 'ok'|'motivo'} ou null se falhar
@@ -207,7 +207,7 @@ function revisarIA_(chave, modelo, itens, textos) {
     var pedido = itens.map(function (it) { return { id: it.id, objetivo: it.objetivo, loja: it.loja, linha: it.linha, produtos: it.produtos, recusas: it.recusas, texto: textos[it.id] }; });
     var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-      payload: JSON.stringify({ model: modelo, max_tokens: 40 * itens.length + 100, temperature: 0, system: REVISOR_IA, messages: [{ role: 'user', content: JSON.stringify({ itens: pedido }) }] }) });
+      payload: JSON.stringify({ model: modelo, thinking: { type: 'disabled' }, max_tokens: 40 * itens.length + 100, system: REVISOR_IA, messages: [{ role: 'user', content: JSON.stringify({ itens: pedido }) }] }) });
     if (r.getResponseCode() !== 200) return null;
     var j = JSON.parse(r.getContentText() || '{}'), txt = ((j.content || []).filter(function (c) { return c.type === 'text'; })[0] || {}).text || '';
     return lerJSON_(txt);
@@ -231,7 +231,7 @@ function redator_(b) {
       r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true,
         headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-        payload: JSON.stringify({ model: modelo, max_tokens: 120 * itens.length + 200, temperature: 0.7, system: sistemaIA_(),
+        payload: JSON.stringify({ model: modelo, thinking: { type: 'disabled' }, max_tokens: 120 * itens.length + 200, system: sistemaIA_(),
           messages: [{ role: 'user', content: 'Escreva o meio da mensagem de cada cliente abaixo e devolva só o JSON {id: texto}.\n' + JSON.stringify({ itens: itens }) }] })
       });
     } catch (x) { devolver_(n0, t); return json_({ erro: 'IA fora do ar' }); }
@@ -423,3 +423,9 @@ function usuarios_(b) {
     return json_({ erro: 'não consegui: ' + ((err && err.msg) || (err && err.message) || 'erro no script') });
   }
 }
+
+// Pede de novo todas as permissões do script (use se alguma ficou desmarcada na autorização).
+function autorizarTudo() { ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL); console.log('permissões ok'); }
+
+// Para conferir pelo editor (Executar → testarIA): faz uma chamada mínima à IA e mostra o código e a resposta (não mostra a chave).
+function testarIA() { var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': prop_('ANTHROPIC_KEY'), 'anthropic-version': '2023-06-01' }, payload: JSON.stringify({ model: prop_('MODELO') || MODELO_PADRAO, thinking: { type: 'disabled' }, max_tokens: 20, system: 'Responda curto.', messages: [{ role: 'user', content: 'Diga ok' }] }) }); console.log('resposta', r.getResponseCode(), r.getContentText().slice(0, 400)); }
