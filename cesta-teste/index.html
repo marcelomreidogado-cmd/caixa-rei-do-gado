@@ -1270,14 +1270,23 @@ function exclusaoPendente(id){ var a=exclusoes(); if(a.indexOf(id)<0) a.push(id)
 async function salvarCfg(k,v){ await dbTx('config',function(st){ st.put({k:k,v:v,pendente:true,em:new Date().toISOString()}); }); agendarSync(); }
 function fbUrl(path,qs){ var u=S.sync.url.replace(/\/+$/,'')+'/'+String(S.sync.raiz).split('/').concat(path?path.split('/'):[]).map(encodeURIComponent).join('/')+'.json';
   var q=[], tk=AU.tok||S.sync.token; if(tk) q.push('auth='+encodeURIComponent(tk)); if(qs) q.push(qs); return u+(q.length?'?'+q.join('&'):''); }
+/* v5.20.1: o Chrome apaga os dados do site (login, base da cesta) quando o disco enche, e a pessoa "sai sozinha" */
+var ESPACO={};
+async function vigiarEspaco(){ try{ if(!navigator.storage) return; if(navigator.storage.persist&&!ESPACO.fixo) ESPACO.fixo=await navigator.storage.persist();
+  var e=await navigator.storage.estimate(); ESPACO.usadoMB=Math.round((e.usage||0)/1048576); ESPACO.livreMB=Math.round(((e.quota||0)-(e.usage||0))/1048576); ESPACO.em=new Date().toISOString();
+  var av=document.getElementById('avisoEspaco'); if(ESPACO.livreMB<500&&!ESPACO.fixo){ if(!av){ av=document.createElement('div'); av.id='avisoEspaco'; av.className='aviso'; document.body.insertBefore(av,document.body.firstChild); }
+    av.textContent='⚠ Pouco espaço livre neste computador ('+ESPACO.livreMB+' MB). O navegador pode apagar os dados da Cesta e o login — libere espaço no disco.'; } else if(av) av.remove(); }catch(e){} }
+setTimeout(vigiarEspaco,3000); setInterval(vigiarEspaco,10*60e3);
 var MSG_SEM_ACESSO='Usuário sem permissão — peça ao administrador.';
 function semAcesso(){ if(AU.semAcesso) return; AU.semAcesso=true; try{ localStorage.removeItem('cesta_auth'); }catch(e){} AU.tok=''; mostrarLogin(MSG_SEM_ACESSO); }
-async function fb(method,path,body,qs){
+/* v5.20.1: renovação única compartilhada (várias chamadas ao mesmo tempo com o login vencido não derrubam o login) */
+function renovarUmaVez(){ if(!fb._ren) fb._ren=renovarToken().finally(function(){ setTimeout(function(){ fb._ren=null; },5000); }); return fb._ren; }
+async function fb(method,path,body,qs,_tentou){
   var opt={method:method,cache:'no-store'}; if(body!==undefined){ opt.body=JSON.stringify(body); opt.headers={'Content-Type':'application/json'}; }
   var r; try{ r=await fetch(fbUrl(path,qs),opt); }catch(e){ var er=new Error('Sem conexão com a nuvem'); er.offline=true; throw er; }
-  if((r.status===401||r.status===403)&&authSalvo()&&!fb._re){ fb._re=true; try{ if(await renovarToken()) return await fb(method,path,body,qs); }finally{ fb._re=false; } }
+  if((r.status===401||r.status===403)&&authSalvo()&&!_tentou){ if(await renovarUmaVez()) return await fb(method,path,body,qs,true); }
   if(r.status===401||r.status===403){ var tx401=''; try{ tx401=String((await r.json()).error||''); }catch(_){}
-    if(AU.semAcesso||authSalvo()&&/permission denied/i.test(tx401)){ semAcesso(); throw new Error(MSG_SEM_ACESSO); } /* cadastro fechado: login válido sem acesso/{uid} (outras leituras em paralelo não trocam a mensagem) */
+    if(AU.semAcesso||_tentou&&authSalvo()&&/permission denied/i.test(tx401)){ semAcesso(); throw new Error(MSG_SEM_ACESSO); } /* cadastro fechado: login válido sem acesso/{uid} (outras leituras em paralelo não trocam a mensagem) */
     if(!authSalvo()) mostrarLogin('Entre com o seu login para a cesta sincronizar.'); throw new Error('O Firebase recusou o acesso: entre com o seu login.'); }
   if(!r.ok){ var t=''; try{ t=(await r.json()).error||''; }catch(_){} throw new Error('Firebase respondeu '+r.status+(t?': '+t:'')); }
   if(r.status===204) return null; /* ?print=silent: grava sem baixar de volta */
@@ -3919,7 +3928,7 @@ async function checarNumeros(){ var lojas=LOJAS_ENVIO, out={};
     try{ var st=await uazStatus(inst); if(st.numero){ RT.numeros=RT.numeros||{}; RT.numeros[l]=st.numero; NC.lj=null; } out[l]={cfg:true,envia:!!uazInst(l),ok:st.ok,status:st.status,numero:st.numero,nome:st.nome,motivo:st.motivo,ultQueda:st.ultQueda,logado:st.logado,aoVivo:rtAoVivo(l)}; }catch(e){ out[l]={cfg:true,envia:!!uazInst(l),ok:false,erro:e.message}; } }
   DIAG.st=out; DIAG.em=new Date(); try{ vigiarConexao(out); }catch(e){}
   if(syncAtivo()){ try{ var pid=''; try{ pid=localStorage.getItem('cesta_pcid')||''; if(!pid){ pid=Math.random().toString(36).slice(2,7); localStorage.setItem('cesta_pcid',pid); } }catch(e){} var id=String(S.sync.computador||('sem nome '+(S.loja||'')+' '+pid)).replace(/[.#$\[\]\/]/g,'_').slice(0,60);
-    await fb('PUT','computadores/'+id,{nome:S.sync.computador||'',em:new Date().toISOString(),lojaTela:S.loja||'',numeros:out,radar:RESP.radarEm?RESP.radarEm.toISOString():'',leitura:RESP.ult?RESP.ult.toISOString():'',info:RESP.info||'',varredura:S.varrInfo||'',quedas:RT.hist,usuario:nomeUsuario(AU.user)||'',sse:RT.diag,lidoLoja:RESP.lidoLoja||{},erroLoja:RESP.erroLoja||{},semDados:RESP.semDados||'',dados:{imports:(S.imports||[]).length,clientes:S.model?S.model.lista.length:0,ate:S.model?S.model.refData:''},sync:{estado:SY.estado||'',msg:String(SY.msg||'').slice(0,120)},nuvem:{n:NV.n,ult:NV.ult,erro:NV.erro,diag:RT.diagNv||{}},versao:VERSAO_CESTA}); }catch(e){} }
+    await fb('PUT','computadores/'+id,{nome:S.sync.computador||'',em:new Date().toISOString(),lojaTela:S.loja||'',numeros:out,radar:RESP.radarEm?RESP.radarEm.toISOString():'',leitura:RESP.ult?RESP.ult.toISOString():'',info:RESP.info||'',varredura:S.varrInfo||'',quedas:RT.hist,usuario:nomeUsuario(AU.user)||'',sse:RT.diag,lidoLoja:RESP.lidoLoja||{},erroLoja:RESP.erroLoja||{},semDados:RESP.semDados||'',espaco:ESPACO,dados:{imports:(S.imports||[]).length,clientes:S.model?S.model.lista.length:0,ate:S.model?S.model.refData:''},sync:{estado:SY.estado||'',msg:String(SY.msg||'').slice(0,120)},nuvem:{n:NV.n,ult:NV.ult,erro:NV.erro,diag:RT.diagNv||{}},versao:VERSAO_CESTA}); }catch(e){} }
   if(S.aba==='conversas'||S.aba==='painel') render(); }
 function linhaNumeros(){ var st=DIAG.st, ls=Object.keys(st); if(!ls.length) return '<span class="nota">Verificando os números…</span>';
   return '<div class="numeros">'+ls.map(function(l){ var x=st[l];
@@ -4791,7 +4800,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.20.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.20.1', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
