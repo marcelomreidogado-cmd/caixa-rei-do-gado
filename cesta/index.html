@@ -3570,6 +3570,7 @@ async function loteUazapi(lista,fnSug,lojaF,ctxL,optL){ optL=optL||{}; var AUTO=
   lista.forEach(function(c){ var g, ln=''; try{ g=fnSug(c); ln=g.linha||g.lnOf||''; }catch(e){} var q=quandoQ||'';
     if(ln&&LINHAS_MSG[ln]){ if(q){ if(!linhaLiberada(ln,new Date(q).toLocaleDateString('sv-SE')).ok) q=new Date(linhaProxDia(ln,Date.parse(q))).toISOString(); }
       else { var ms0=(foraDoHorario()||!linhaLiberada(ln).ok)?linhaProxDia(ln,proxAbertura(agMs)):agMs; if(ms0>agMs+60e3||ln==='churrasco') q=new Date(Math.max(ms0,agMs)).toISOString(); } }
+    if(hbNoiteSg(g)){ var msH=q?Date.parse(q):agMs, nH=hbNoiteMs(msH); if(nH>msH+60e3) q=new Date(nH).toISOString(); } /* v5.22: hambúrguer de vontade sai a partir das 16h do dia (automático e telas) */
     qDe[c.chave]=q; dDe[c.chave]=q?new Date(q).toLocaleDateString('sv-SE'):''; });
   var dataQ=quandoQ?new Date(quandoQ).toLocaleDateString('sv-SE'):'';
   var barradas=[], motivosB={}, foraT={}, exB=[], ehCampL=false; var base=lista.filter(function(c){ var g=fnSug(c); if(/^(camp|lista):/.test(g.campanha||'')) ehCampL=true; if(pendentesDe(c.chave)) return false;
@@ -3633,6 +3634,7 @@ async function processarFila(l){ var inst=uazInst(l); if(!inst||FM.rodando[l]||!
       for(var a=0;a<ids.length;a++){ var x=q[ids[a]];
         if(x.st==='enviando'){ if(agoraMs-Date.parse((x.envio&&x.envio.em)||x.criado)>10*60e3) await filaConcluir(l,ids[a],x,'verificar','o envio foi interrompido no meio (computador fechado?) — confira no WhatsApp antes de reenviar'); continue; }
         if(x.quando&&Date.parse(x.quando)>agoraMs) continue;
+        if(x.sg&&hbNoiteSg(x.sg)&&new Date(agoraMs).getHours()<HB_NOITE_H){ await filaPatchSe(l,ids[a],{quando:new Date(hbNoiteMs(agoraMs)).toISOString(),aviso:'hambúrguer sai a partir das '+HB_NOITE_H+'h'}); continue; } /* v5.22 (revisão I1): hambúrguer que sobrou de ontem ou veio de computador antigo também espera as 16h */
         if(x.auto&&!PF.ok) continue; /* revisão I2: automático só sai com os perfis (recusas) carregados */
         if(limAt!==false&&!semTetoIt(x)) continue; /* limite do dia: só as que não contam (campanha de desculpas) */
         if(agoraMs-proxAbertura(Date.parse(x.quando||x.criado))>FM.VALIDADE_H*3600e3){ var txE=await filaTravar(l,ids[a],'expirando'); if(txE.v) await filaConcluir(l,ids[a],txE.v,'expirado','ficou mais de '+FM.VALIDADE_H+' h na fila sem sair'); continue; } /* v5.17 (revisão L5): só expira o que ainda está aguardando */
@@ -3684,7 +3686,7 @@ var AE={rodando:false,st:{},porque:{},aviso:{},ult:{},filaEm:0,seco:false,iaFalt
 function aeCfg(){ var a=(S.cfg&&S.cfg.autoEnvio)||{}, d=/^\d{4}-\d{2}-\d{2}$/, mo=parseFloat(a.monta), sa=parseFloat(a.sai);
   mo=mo>=JANELA.ini&&mo<AE_ULTIMA_H?Math.max(mo,AE_HORA_MIN):AE_HORA_MIN; sa=sa>mo&&sa<AE_LIMITE_H?sa:mo+1; /* v5.20: sai das 10h às 14h (12–14h = 31% de resposta; depois das 18h, 24%) */
   var mx=parseInt(a.max,10); mx=mx>0?Math.min(mx,TETO_FIXO):0; /* Marcelo 30/11: amostra por loja (0 = sem amostra, só o limite do dia) */
-  return {lojas:a.v521?(a.lojas21||{}):a.v520?(a.lojas20||{}):((mx&&a.ativas)||a.lojas||{}),inicio:d.test(a.inicio||'')?a.inicio:'',fim:d.test(a.fim||'')?a.fim:'',linha:'dia',monta:mo,sai:sa,max:mx}; }
+  return {lojas:a.v522?(a.lojas22||{}):a.v521?(a.lojas21||{}):a.v520?(a.lojas20||{}):((mx&&a.ativas)||a.lojas||{}),inicio:d.test(a.inicio||'')?a.inicio:'',fim:d.test(a.fim||'')?a.fim:'',linha:'dia',monta:mo,sai:sa,max:mx}; }
 /* ligado para a loja, dentro do período e num dia de terça a sábado (domingo e segunda nunca) */
 function aeAtivaHoje(l,dia){ var c=aeCfg(); dia=dia||hoje(); return !!c.lojas[l]&&!!c.inicio&&!!c.fim&&dia>=c.inicio&&dia<=c.fim&&AE_DIAS.indexOf(dataLocal(dia).getDay())>=0; }
 function aeHoraMs(dia,h){ var d=dataLocal(dia); d.setHours(Math.floor(h),Math.round((h%1)*60),0,0); return d.getTime(); }
@@ -3833,9 +3835,9 @@ async function aeLerUltimas(){ if(!syncAtivo()) return; for(var i=0;i<LOJAS_ENVI
 function aeStPintar(){ [].forEach.call(document.querySelectorAll('.ae-st'),function(x){ x.innerHTML=aeStatusHtml(); }); }
 /* Ajustes: a situação de cada loja e o caminho para ligar/desligar (Regras de envio) */
 function blocoAutoEnvio(){ if(!AE.ultEm||Date.now()-AE.ultEm>60e3){ AE.ultEm=Date.now(); setTimeout(aeLerUltimas,0); }
-  return '<section class="card ae-card"><header><h3>Envio automático diário</h3></header><p class="nota">Terça a sábado (segunda as lojas fecham), escrito pela IA: Dia a dia, e hambúrguer e churrasco só para quem tem dia certo de compra, cada cliente no dia dele: monta quando o computador da loja abre (das 10h às 14h) e as mensagens saem na hora pela fila; a loja pode tirar clientes em Acompanhar → Fila enquanto estão na fila.</p><div class="ae-st">'+aeStatusHtml()+'</div><div class="filtros"><button class="btn sec" id="editRegras">Ligar, desligar e período (Regras de envio)</button></div></section>'; }
+  return '<section class="card ae-card"><header><h3>Envio automático diário</h3></header><p class="nota">Terça a sábado (segunda as lojas fecham), escrito pela IA: Dia a dia, hambúrguer e churrasco, cada cliente no dia dele (hambúrguer sem dia certo: sexta e sábado): monta quando o computador da loja abre (das 10h às 14h) e as mensagens saem na hora pela fila, menos as de hambúrguer, que saem a partir das 16h; a loja pode tirar clientes em Acompanhar → Fila enquanto estão na fila.</p><div class="ae-st">'+aeStatusHtml()+'</div><div class="filtros"><button class="btn sec" id="editRegras">Ligar, desligar e período (Regras de envio)</button></div></section>'; }
 function aeBlocoRegras(){ var c=aeCfg(), on=LOJAS_ENVIO.filter(function(l){ return c.lojas[l]; }).join(','), ini=c.inicio||hoje(), fim=c.fim||aeSabado(ini), dis=restrito();
-  return '<div class="ae-blk"><h4>Envio automático diário</h4><p class="nota">Terça a sábado (segunda as lojas fecham) · escrito pela IA · <b>Dia a dia</b>, e <b>Hambúrguer</b> e <b>Churrasco</b> só para quem tem dia certo de compra · cada cliente no dia em que costuma comprar · monta quando o computador que envia pela loja abre, das '+aeHora(aeHoraMs(ini,c.monta))+' às '+AE_ULTIMA_H+'h, e as mensagens saem na hora pela fila, no ritmo da loja; a loja pode tirar clientes em Acompanhar → Fila enquanto estão na fila. '+(c.max?'Manda no máximo <b>'+c.max+' clientes por loja</b>, misturando os tipos de mensagem (repor, trazer de volta, apresentar, boas-vindas, pós-venda); o resto do limite de '+TETO_FIXO+' fica livre para os envios da loja durante o dia. ':'')+'Respeita o limite de '+TETO_FIXO+' por dia, as travas de cada cliente e o revisor. Depois da data final para sozinho.</p>'+
+  return '<div class="ae-blk"><h4>Envio automático diário</h4><p class="nota">Terça a sábado (segunda as lojas fecham) · escrito pela IA · <b>Dia a dia</b>, <b>Hambúrguer</b> (sem dia certo: sexta e sábado, saindo a partir das 16h) e <b>Churrasco</b> (só quem tem dia certo) · cada cliente no dia em que costuma comprar · monta quando o computador que envia pela loja abre, das '+aeHora(aeHoraMs(ini,c.monta))+' às '+AE_ULTIMA_H+'h, e as mensagens saem na hora pela fila, no ritmo da loja; a loja pode tirar clientes em Acompanhar → Fila enquanto estão na fila. '+(c.max?'Manda no máximo <b>'+c.max+' clientes por loja</b>, misturando os tipos de mensagem (repor, trazer de volta, apresentar, boas-vindas, pós-venda); o resto do limite de '+TETO_FIXO+' fica livre para os envios da loja durante o dia. ':'')+'Respeita o limite de '+TETO_FIXO+' por dia, as travas de cada cliente e o revisor. Depois da data final para sozinho.</p>'+
     chipsSeg('aeLojas',LOJAS_ENVIO.map(function(l){ return [l,tituloProd(l)]; }),on,true,{id:'aeLojas',rot:'Ligado nas lojas',dis:dis})+
     '<div class="sgrid"><label>Clientes por loja por dia (amostra; vazio = até o limite)<input type="number" min="1" max="'+TETO_FIXO+'" inputmode="numeric" id="aeMax" value="'+(c.max||'')+'"'+(dis?' disabled':'')+'></label></div><div class="sgrid"><label>De<input type="date" id="aeIni" value="'+esc(ini)+'"'+(dis?' disabled':'')+'></label><label>Até (para sozinho depois)<input type="date" id="aeFim" value="'+esc(fim)+'"'+(dis?' disabled':'')+'></label></div>'+
     '<div class="ae-st">'+aeStatusHtml()+'</div></div>'; }
@@ -3847,7 +3849,7 @@ function aeLerForm(){ var el=$('#aeLojas'); if(!el||el.disabled||restrito()) ret
   if(!sel.length&&!S.cfg.autoEnvio) return null; /* nunca ligado e continua desligado: não cria o nó */
   var mxEl=$('#aeMax'), mxV=mxEl?parseInt(mxEl.value,10):parseInt(ant.max,10); if(mxEl&&String(mxEl.value).trim()&&!(mxV>0&&mxV<=TETO_FIXO)) return {erro:'Envio automático: a quantidade por loja vai de 1 a '+TETO_FIXO+' (vazio = até o limite do dia).'};
   var mxF=mxV>0?Math.min(mxV,TETO_FIXO):0; /* com amostra, as lojas vão em 'ativas' e 'lojas' fica vazio: computador com versão antiga (sem amostra) não monta nada */
-  return {lojas:{},ativas:{},lojas20:{},v520:1,lojas21:lj,v521:1,inicio:ini,fim:fim,linha:'dia',monta:Math.max(ant.monta||AE_HORA_MIN,AE_HORA_MIN),sai:ant.sai||11,max:mxF}; } /* revisão I3 (v5.20): as lojas ficam em 'lojas20'; computador com versão antiga (regras de antes, monta às 9h) não vê loja ligada e não monta */
+  return {lojas:{},ativas:{},lojas20:{},v520:1,lojas21:{},v521:1,lojas22:lj,v522:1,inicio:ini,fim:fim,linha:'dia',monta:Math.max(ant.monta||AE_HORA_MIN,AE_HORA_MIN),sai:ant.sai||11,max:mxF}; } /* revisão I3 (v5.20): as lojas ficam em 'lojas20'; computador com versão antiga (regras de antes, monta às 9h) não vê loja ligada e não monta */
 /* ===== v5.17 (06/12/2026, pedido do Marcelo: a Correas tinha 133 agendadas e não dava para excluir): FILA — marcar várias e cancelar de uma vez.
    Caminho seguro: filaTravar (lê com ETag e só trava o que ainda está aguardando; o que outro computador pegou fica) + filaConcluir(…,'cancelado')
    (vai para fila_feita como cancelada). Uma confirmação só (quantas, de quais lojas e datas — o mesmo número do botão); aviso aos outros
@@ -4087,8 +4089,11 @@ var CARNE_FRESCA=['Bovinos dia a dia','Churrasco nobre','Wagyu','Frango','Suíno
 /* 06/12/2026 (Marcelo): hambúrguer é consumo do dia (compra para fazer hoje/amanhã): nada de "repor". Só o de patinho e o de frango são rotina
    (almoço/dieta) e continuam com lembrete. Os outros = convite para hoje, no dia em que o cliente costuma comprar hambúrguer
    (3+ compras e o mesmo dia em ≥50% delas) ou, sem esse padrão, sexta e sábado (55% das compras de hambúrguer das 3 lojas). */
-var HB_DIAS_PADRAO=[5,6], HB_CONVITE_MIN=10, DSEM_C=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+var HB_DIAS_PADRAO=[5,6], HB_CONVITE_MIN=10, HB_NOITE_H=16, DSEM_C=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 function hbRotina(prod){ var n=rgNorm(prod||''); return /\bHB\b|HAMB/.test(n)&&/\b(PATINHO|FRANGO)\b/.test(n); }
+/* v5.22 (Marcelo 14/12): hambúrguer chama para a noite, não para o almoço. Toda mensagem de hambúrguer de vontade (tudo menos o de patinho e o de frango, que são rotina) sai a partir das 16h */
+function hbNoiteSg(g){ if(!g||(g.linha||g.lnOf||'')!=='hamb') return false; if(g.convite) return true; var its=(g.itens||[]).filter(function(x){ return !!x; }), hab=its.filter(function(x){ return !x.novo; }), ps=(hab.length?hab:its).map(function(x){ return x.produto||x.nome||''; }).concat(its.length?[]:(g.produtos||[])); /* revisão L5: novidade junto da rotina não puxa a mensagem para as 16h; apresentar/boas-vindas (só novidade) vale pela novidade */ return ps.some(function(p){ return hbProd(p)&&!hbRotina(p); }); }
+function hbNoiteMs(ms){ var d=new Date(ms); if(d.getHours()>=HB_NOITE_H) return ms; d.setHours(HB_NOITE_H,0,0,0); return d.getTime(); }
 function hbProd(prod){ var n=rgNorm(prod||''); return /^(HB|HAMB)/.test(n)&&!/PARA HAMB/.test(n); } /* "HB FRALD+BACON" é hambúrguer (o ehHamb deixa bacon fora) */
 function hbDiasCli(c){ var ds={}; (c&&c.cestaArr||[]).forEach(function(e){ if(papelOferta(e)!=='principal'||!hbProd(e.produto)||hbRotina(e.produto)) return; (e.datasArr||[]).forEach(function(d){ ds[d]=1; }); });
   var L=Object.keys(ds).sort(), ult=L[L.length-1]||'';
@@ -4098,7 +4103,7 @@ function hbDiasCli(c){ var ds={}; (c&&c.cestaArr||[]).forEach(function(e){ if(pa
    contra 26%/23% em outro dia; quarta é o pior dia (14% de compra) e o de mais envio. Regra: com 3+ dias de compra da linha e um dia da semana
    em ≥50% deles, só nesse dia (domingo = sábado, a loja não envia no domingo). Sem padrão: os dias da linha (dia a dia e hambúrguer de rotina
    sem quarta e sem segunda, que as lojas não abrem; churrasco sexta e sábado = 76% das vendas de sexta a domingo). Vale para repor, trazer de volta, apresentar e boas-vindas. */
-var LINHA_SO_PROPRIO={churrasco:1}, DIAS_LINHA_PADRAO={dia:[2,4,5,6],churrasco:[5,6],hamb:[2,4,5,6]}, DC_OBJ={repor:1,voltar:1,apresentar:1,boasvindas:1};
+var LINHA_SO_PROPRIO={churrasco:1}, DIAS_LINHA_PADRAO={dia:[2,3,4,5,6],churrasco:[5,6],hamb:[2,3,4,5,6]}, DC_OBJ={repor:1,voltar:1,apresentar:1,boasvindas:1};
 function diaCliLinha(c,linha,padrao){ var ds={}; (c&&c.cestaArr||[]).forEach(function(e){ if(papelOferta(e)!=='principal') return; if(linha&&linhaMsgDe(e,linha)!==linha) return; if(linha==='hamb'&&hbProd(e.produto)&&!hbRotina(e.produto)) return; /* revisão I5: rotina (patinho/frango) pelo dia da rotina */ (e.datasArr||[]).forEach(function(d){ ds[d]=1; }); });
   var L=Object.keys(ds); if(L.length>=3){ var cnt={}; L.forEach(function(d){ var w=dataLocal(d).getDay(); if(w===0) w=6; cnt[w]=(cnt[w]||0)+1; }); var bons=Object.keys(cnt).filter(function(w){ return +w!==1&&cnt[w]/L.length>=0.5&&((padrao||linha)!=='churrasco'||+w>=3); }).map(Number); if(bons.length) return {dias:bons,proprio:true}; } /* churrasco: só quarta a sábado */
   return {dias:(DIAS_LINHA_PADRAO[padrao||linha]||DIAS_LINHA_PADRAO.dia).slice(),proprio:false}; }
@@ -4814,7 +4819,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.21.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.22.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -5475,7 +5480,7 @@ function cestaDaLinha0(c,linha,obj,loja,data){ var m=S.model, R={ok:false,motivo
   if(linha==='hamb'&&(obj==='repor'||obj==='voltar')&&hab.length){ var hRot=hab.filter(function(x){ return hbRotina(x.produto); }); /* 06/12: rotina (patinho/frango) = lembrete; o resto = convite no dia dele */
     if(hRot.length) hab=hRot;
     else { hab=hab.filter(function(x){ return hbProd(x.produto); }); if(!hab.length) return fim('convite de hambúrguer só com hambúrguer pronto'); var hd=hbDiasCli(c), wd=new Date(data+'T12:00:00').getDay();
-      if(!hd.proprio) return fim('hambúrguer só para quem tem dia certo de compra (3+ compras, 50% no mesmo dia)'); /* v5.21 (14/12): sem padrão, 8% de resposta */
+      /* v5.22 (Marcelo 14/12): sem dia certo volta para sexta e sábado (HB_DIAS_PADRAO), os melhores dias do hambúrguer, saindo à noite */
       if(hd.dias.indexOf(wd)<0) return fim('convite de hambúrguer só '+hd.dias.map(function(w){ return DSEM[w]; }).join(' e ')+(hd.proprio?' (o dia em que ele costuma comprar)':''));
       if(hd.ult&&dias(hd.ult,data)<HB_CONVITE_MIN) return fim('comprou hambúrguer há '+nDias(dias(hd.ult,data)));
       R.convite=true; }
