@@ -1825,8 +1825,8 @@ function graficoVendas(d,ref,n){ var dias=[]; for(var i=n-1;i>=0;i--){ var k=add
   return '<svg viewBox="0 0 '+W+' '+H+'" class="gv" preserveAspectRatio="none">'+bars+(med?'<line x1="0" x2="'+W+'" y1="'+ym+'" y2="'+ym+'" stroke="#71717a" stroke-dasharray="4 4" stroke-width="1"/><text x="'+(W-2)+'" y="'+(ym-4)+'" text-anchor="end" class="gm">média '+brl(med)+'</text>':'')+'</svg>'; }
 function delta(a,b){ if(!b) return ''; var p=(a-b)/b*100; return '<i class="dl '+(p>=0?'up':'dn')+'">'+(p>=0?'▲':'▼')+' '+Math.abs(p).toFixed(0)+'%</i>'; }
 /* v5.22.3: o último dia COM vendas na base (antes: sempre "ontem", e na terça mostrava a segunda, dia fechado, com R$ 0) */
-function diaComVendas(VD,refData){ var d=refData; for(var i=0;i<10;i++){ if((VD[d]||{}).v>0) return d; d=addDias(d,-1); } return refData; }
-function cardCadastro(){ var m=S.model, meta=(S.cfg.metaCadastro||80)/100, ref=diaComVendas(vendasPorDia(),m.refData), i7=addDias(ref,-6), im=ref.slice(0,8)+'01';
+function diaComVendas(VD,refData,h){ var d=refData; h=h||hoje(); if(d>=h&&new Date().getHours()<JANELA.fim) d=addDias(h,-1); /* hoje só depois que as lojas fecham (19h) */ for(var i=0;i<10;i++){ if((VD[d]||{}).v>0) return d; d=addDias(d,-1); } return refData; }
+function cardCadastro(VD){ var m=S.model, meta=(S.cfg.metaCadastro||80)/100, ref=diaComVendas(VD||vendasPorDia(),m.refData), i7=addDias(ref,-6), im=ref.slice(0,8)+'01';
   var lojas=(S.loja?[S.loja]:LOJAS_ENVIO).filter(function(l){ return m.cupons.some(function(c){ return c.loja===l&&c.data>=im; }); }); if(!lojas.length) return '';
   var cor=function(p){ return p>=meta?'#22a35a':p>=meta-0.05?'#d39b2a':'#c2410c'; };
   return '<section class="card"><header><h3>Cadastro de clientes</h3><span class="cnt">meta '+Math.round(meta*100)+'%</span></header>'+lojas.map(function(l){
@@ -1835,7 +1835,7 @@ function cardCadastro(){ var m=S.model, meta=(S.cfg.metaCadastro||80)/100, ref=d
     return '<div class="cadrow" title="'+(ref===hoje()?'Hoje':dBR(ref).slice(0,5))+': '+pct0(a1.pctValor)+' · Mês: '+pct0(am.pctValor)+'"><b>'+esc(tituloProd(l))+'</b><div class="cbar"><i style="width:'+Math.min(100,p*100)+'%;background:'+cor(p)+'"></i><em style="left:'+(meta*100)+'%"></em></div><span class="pc" style="color:'+cor(p)+'">'+pct0(p)+'</span>'+
       '<div class="cadsub">7 dias · mês '+pct0(am.pctValor)+(falta>0?' · <b>faltam '+brl(falta)+' com cadastro</b>':' · ✔ meta do mês')+'</div></div>'; }).join('')+'</section>'; }
 function telaHoje(){ var m=S.model, h=hoje(), A=alertas(), Ls=lembretesAbertos(), atras=Ls.filter(function(x){return x.data<h;}), hj=Ls.filter(function(x){return x.data===h;}), prox=Ls.filter(function(x){return x.data>h;}).slice(0,8);
-  var VD=vendasPorDia(), ref=diaComVendas(VD,m.refData), dr=VD[ref]||{v:0,n:0,id:0,cli:0}, dw=new Date(ref+'T12:00:00').getDay();
+  var VD=vendasPorDia(), ref=diaComVendas(VD,m.refData,h), dr=VD[ref]||{v:0,n:0,id:0,cli:0}, dw=new Date(ref+'T12:00:00').getDay();
   var mesmos=[7,14,21,28].map(function(k){ return (VD[addDias(ref,-k)]||{}).v||0; }).filter(Boolean), mediaDs=mesmos.length?mesmos.reduce(function(a,b){return a+b;},0)/mesmos.length:0;
   var s7=0,s7a=0; for(var i=0;i<7;i++){ s7+=(VD[addDias(ref,-i)]||{}).v||0; s7a+=(VD[addDias(ref,-i-7)]||{}).v||0; }
   var lojas=S.loja?[S.loja]:LOJAS_ENVIO, envH=lojas.reduce(function(a,l){return a+enviadasHoje(l);},0), metaH=lojas.reduce(function(a,l){return a+tetoDia(l);},0); envH=lojas.reduce(function(a,l){return a+limUsados(l);},0);
@@ -1858,7 +1858,7 @@ function telaHoje(){ var m=S.model, h=hoje(), A=alertas(), Ls=lembretesAbertos()
       '<section class="card"><header><h3>Vendas · últimos 30 dias</h3></header>'+graficoVendas(VD,ref,30)+'</section>'+
       '<section class="card"><header><h3>Prioridades</h3><span class="cnt">'+A.length+'</span></header>'+(tiles||'<div class="vazio">Tudo em dia ✔</div>')+'</section>'+
     '</div><div class="ex-col">'+
-      cardCadastro()+'<section class="card"><header><h3>Limite de mensagens do dia</h3></header>'+metas+'</section>'+
+      cardCadastro(VD)+'<section class="card"><header><h3>Limite de mensagens do dia</h3></header>'+metas+'</section>'+
       '<section class="card"><header><h3>Lembretes</h3><span class="cnt">'+(atras.length+hj.length)+'</span></header>'+
         '<div class="lbnovo"><input id="lbTxt" placeholder="Adicionar lembrete…"><input id="lbData" type="date" value="'+h+'"><input id="lbHora" type="time">'+chipsSeg('lbLoja',[['','Todas']].concat(LOJAS_ENVIO.map(function(l){ return [l,tituloProd(l)]; })),LOJAS_ENVIO.indexOf(S.loja)>=0?S.loja:'')+'<button class="btn" id="lbSalvar">+</button></div>'+
         (atras.length?'<h4>Atrasados</h4>'+atras.map(lin).join(''):'')+(hj.length?'<h4>Hoje</h4>'+hj.map(lin).join(''):'')+(prox.length?'<h4>Próximos</h4>'+prox.map(lin).join(''):'')+
@@ -2088,28 +2088,40 @@ var TR_WORKER_SRC="var P=null,PM='',CAR=null;\n"+
  " try{ P=await CAR; return P; }catch(e){ CAR=null; PM=''; throw e; } }\n"+
  "self.onmessage=async function(ev){ var d=ev.data||{}; try{ var p=await carregar(d.mod); if(d.t==='load'){ self.postMessage({t:'ok',id:d.id}); return; }\n"+
  " var out=await p(d.pcm,d.op); self.postMessage({t:'ok',id:d.id,out:{text:String((out&&out.text)||'')}}); }catch(e){ self.postMessage({t:'err',id:d.id,msg:String((e&&e.message)||e)}); } };\n";
+function trMatar(motivo){ var w=TR.w; TR.w=null; TR.pipe=null; TR.carregando=null; if(w){ try{ w.terminate(); }catch(x){} }
+  var ps=TR.wp||{}; TR.wp={}; Object.keys(ps).forEach(function(k){ clearTimeout(ps[k].to); ps[k].rej(new Error(motivo||'transcrição reiniciada')); }); }
 function trWorker(){ if(TR.w) return TR.w; if(TR.wFalhou||typeof Worker==='undefined') return null;
   try{ var w=new Worker(URL.createObjectURL(new Blob([TR_WORKER_SRC],{type:'text/javascript'})),{type:'module'}); }catch(e){ TR.wFalhou=true; return null; }
   TR.w=w; TR.wp=TR.wp||{}; TR.wid=TR.wid||0;
-  w.onmessage=function(ev){ var d=ev.data||{}; if(d.t==='prog'){ TR.status='Baixando o modelo: '+d.p+'%'; atualizarTrStatus(); return; } var q=TR.wp[d.id]; if(!q) return; delete TR.wp[d.id]; if(d.t==='ok') q.res(d.out||{}); else q.rej(new Error(d.msg||'erro na transcrição')); };
-  w.onerror=function(e){ try{ e.preventDefault(); }catch(x){} TR.wFalhou=true; try{ w.terminate(); }catch(x){} TR.w=null; TR.pipe=null; TR.carregando=null; var ps=TR.wp||{}; TR.wp={}; Object.keys(ps).forEach(function(k){ ps[k].rej(new Error('o trabalhador da transcrição não abriu neste navegador')); }); };
+  w.onmessage=function(ev){ var d=ev.data||{}; if(d.t==='prog'){ TR.status='Baixando o modelo: '+d.p+'%'; atualizarTrStatus(); Object.keys(TR.wp).forEach(function(k){ var q=TR.wp[k]; if(q.load) trPrazo(k,q,10*60e3); }); return; }
+    var q=TR.wp[d.id]; if(!q) return; delete TR.wp[d.id]; clearTimeout(q.to);
+    if(d.t==='ok'){ if(q.load) TR.wOk=true; q.res(d.out||{}); return; }
+    if(q.load&&!TR.wOk&&/import|module|Cannot use|Unexpected token/i.test(d.msg||'')){ TR.wFalhou=true; trMatar('o trabalhador da transcrição não abriu neste navegador'); }
+    q.rej(new Error(d.msg||'erro na transcrição')); };
+  w.onerror=function(e){ try{ e.preventDefault(); }catch(x){} if(!TR.wOk) TR.wFalhou=true; trMatar('o trabalhador da transcrição parou'); };
   return w; }
-function trPedir(msg,transf){ var w=trWorker(); if(!w) return Promise.reject(new Error('sem trabalhador')); var id=++TR.wid;
-  return new Promise(function(res,rej){ TR.wp[id]={res:res,rej:rej}; try{ w.postMessage(Object.assign({id:id},msg),transf||[]); }catch(e){ delete TR.wp[id]; rej(e); } }); }
+function trPrazo(id,q,ms){ clearTimeout(q.to); q.to=setTimeout(function(){ if(TR.wp[id]===q) trMatar('a transcrição demorou demais e foi reiniciada'); },ms); }
+function trPedir(msg,transf,ms){ var w=trWorker(); if(!w) return Promise.reject(new Error('sem trabalhador')); var id=++TR.wid;
+  return new Promise(function(res,rej){ var q={res:res,rej:rej,load:msg.t==='load'}; TR.wp[id]=q; trPrazo(id,q,ms||10*60e3); try{ w.postMessage(Object.assign({id:id},msg),transf||[]); }catch(e){ delete TR.wp[id]; clearTimeout(q.to); rej(e); } }); }
 async function motorTranscricao(){ if(window.__trStub) return window.__trStub; if(TR.pipe) return TR.pipe; if(TR.carregando) return TR.carregando;
-  if(trWorker()){ var modW=TR_MODELOS[trCfg().modelo||'preciso'];
-    TR.carregando=(async function(){ TR.status='Preparando a transcrição (o modelo baixa só na 1ª vez)…'; atualizarTrStatus();
-      await trPedir({t:'load',mod:modW});
-      TR.pipe=function(pcm,op){ var cp=new Float32Array(pcm); return trPedir({t:'run',mod:modW,pcm:cp,op:op},[cp.buffer]); };
-      TR.status='Transcrição pronta neste computador'; atualizarTrStatus(); return TR.pipe; })();
-    try{ return await TR.carregando; }catch(e){ TR.carregando=null; if(!TR.wFalhou){ TR.status='Não consegui carregar a transcrição: '+e.message; atualizarTrStatus(); throw e; } } }
-  TR.carregando=(async function(){ TR.status='Baixando o modelo de transcrição (só na 1ª vez)…'; atualizarTrStatus();
-    var m=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1'); m.env.allowLocalModels=false;
+  var ger=TR.ger=(TR.ger||0)+1;
+  TR.carregando=(async function(){
+    if(trWorker()){ var modW=TR_MODELOS[trCfg().modelo||'preciso'];
+      try{ TR.status='Preparando a transcrição (o modelo baixa só na 1ª vez)…'; atualizarTrStatus();
+        await trPedir({t:'load',mod:modW},null,10*60e3);
+        var fn=function(pcm,op){ var cp=new Float32Array(pcm); return trPedir({t:'run',mod:modW,pcm:cp,op:op},[cp.buffer],Math.max(120e3,cp.length/16*20)); };
+        if(ger!==TR.ger) throw new Error('modelo trocado');
+        TR.pipe=fn; TR.status='Transcrição pronta neste computador'; atualizarTrStatus(); return fn; }
+      catch(e){ if(!TR.wFalhou) throw e; } }
+    if(ger!==TR.ger) throw new Error('modelo trocado');
+    return await trNaTela(); })();
+  try{ return await TR.carregando; }catch(e){ if(ger===TR.ger){ TR.carregando=null; TR.status='Não consegui carregar a transcrição: '+e.message; atualizarTrStatus(); } throw e; } }
+/* reserva: navegador sem trabalhador — roda na própria tela, como antes da 5.22.3 */
+async function trNaTela(){ var m=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1'); m.env.allowLocalModels=false;
     var dev=navigator.gpu?'webgpu':'wasm', mod=TR_MODELOS[trCfg().modelo||'preciso'], ult=0;
     try{ TR.pipe=await m.pipeline('automatic-speech-recognition',mod,{device:dev,dtype:dev==='webgpu'?'fp32':'q8',progress_callback:function(x){ if(x.progress&&Date.now()-ult>700){ ult=Date.now(); TR.status='Baixando o modelo: '+Math.round(x.progress)+'%'; atualizarTrStatus(); } }}); }
     catch(e){ if(dev==='webgpu'){ TR.pipe=await m.pipeline('automatic-speech-recognition',mod,{device:'wasm',dtype:'q8'}); } else throw e; }
-    TR.status='Transcrição pronta neste computador'; atualizarTrStatus(); return TR.pipe; })();
-  try{ return await TR.carregando; }catch(e){ TR.carregando=null; TR.status='Não consegui carregar a transcrição: '+e.message; atualizarTrStatus(); throw e; } }
+    TR.status='Transcrição pronta neste computador'; atualizarTrStatus(); return TR.pipe; }
 function atualizarTrStatus(){ var el=document.getElementById('trStatus'); if(el) el.textContent=TR.status+(TR.fila.length?' · '+TR.fila.length+' na fila':''); }
 function b64ParaBuf(b64){ var s=atob(String(b64).replace(/^data:[^,]+,/,'')), u=new Uint8Array(s.length); for(var i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u.buffer; }
 async function baixarAudio(loja,mid){ var inst=loja?uazLeitura(loja):uazLeitura(LOJAS_ENVIO.filter(function(l){return uazLeitura(l);})[0]); if(!inst) throw new Error('o áudio é da loja '+loja+' — transcreva pelo computador dessa loja');
@@ -8277,7 +8289,7 @@ function bind(){
     if(t.dataset&&t.dataset.lg){ var cl=S.model.clientes[t.dataset.c], o2={}; o2[t.dataset.lg]=t.value; await linguaGravar(histK(cl),o2); delete cl._sug; delete cl._sugF; delete cl._lg; if(t.closest('#modal')) abrirCliente(cl.chave); else render(); toast('Linguagem de '+primeiroNome(cl.nome)+' ajustada.','ok'); return; }
     if(t.id==='trArquivo'&&t.files&&t.files[0]){ var fA=t.files[0]; await trTestarBuf(fA.name, await fA.arrayBuffer()); return; }
     if(t.id==='trAuto'){ trSalvarCfg({auto:t.checked}); toast(t.checked?'Áudios novos serão transcritos neste computador.':'Transcrição automática desligada.','ok'); return; }
-    if(t.id==='trModelo'){ trSalvarCfg({modelo:t.value}); TR.pipe=null; TR.carregando=null; return; }
+    if(t.id==='trModelo'){ trSalvarCfg({modelo:t.value}); TR.ger=(TR.ger||0)+1; trMatar('modelo trocado'); return; }
     if(t.id==='cvq') return;
     if(t.id==='rcont'){ S.rec.cont=t.value; S.limite=200; render(); return; }
     if(t.id==='rdmin'||t.id==='rdmax'||t.id==='rde'||t.id==='rate'){ S.rec[{rdmin:'dmin',rdmax:'dmax',rde:'de',rate:'ate'}[t.id]]=t.value; S.limite=200; render(); return; }
