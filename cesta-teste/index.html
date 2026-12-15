@@ -1272,6 +1272,15 @@ function fbUrl(path,qs){ var u=S.sync.url.replace(/\/+$/,'')+'/'+String(S.sync.r
   var q=[], tk=AU.tok||S.sync.token; if(tk) q.push('auth='+encodeURIComponent(tk)); if(qs) q.push(qs); return u+(q.length?'?'+q.join('&'):''); }
 /* v5.20.1: o Chrome apaga os dados do site (login, base da cesta) quando o disco enche, e a pessoa "sai sozinha" */
 var ESPACO={};
+/* v5.22.4: medidor de travamento da tela em cada computador (o sistema avisa sozinho quando um computador de loja fica lento) */
+var LENTO={lt:[]};
+try{ if(window.PerformanceObserver&&(PerformanceObserver.supportedEntryTypes||[]).indexOf('longtask')>=0) new PerformanceObserver(function(l){ var agora=Date.now(); l.getEntries().forEach(function(e){ LENTO.lt.push([agora,Math.round(e.duration)]); }); LENTO.lt=LENTO.lt.filter(function(x){ return agora-x[0]<15*60000; }); }).observe({type:'longtask',buffered:true}); }catch(e){}
+function lentoResumo(){ var agora=Date.now(), xs=LENTO.lt.filter(function(x){ return agora-x[0]<15*60000; }), tot=0, mx=0, n2=0; xs.forEach(function(x){ tot+=x[1]; if(x[1]>mx) mx=x[1]; if(x[1]>=2000) n2++; }); return {ms15:tot,max:mx,n2:n2,em:new Date().toISOString(),vis:document.visibilityState==='visible'?1:0}; }
+/* alarme: computador da loja aberto nos últimos 15 min com a tela travada por muito tempo */
+function lentoAlarmes(l){ var cs=S.computadores||{}, agora=Date.now(), out=[];
+  Object.keys(cs).forEach(function(k){ var x=cs[k]||{}, nn=(x.numeros||{})[l], z=x.lento; if(!nn||!nn.envia||!z||!x.em||agora-Date.parse(x.em)>15*60000) return;
+    if(z.ms15>=30000||z.n2>=3) out.push('computador lento: a tela ficou travada '+Math.round(z.ms15/1000)+' s nos últimos 15 min (a pior trava, '+(z.max/1000).toFixed(1).replace('.',',')+' s) — avise o Claude'); });
+  return out; }
 async function vigiarEspaco(){ try{ if(!navigator.storage) return; if(navigator.storage.persist&&!ESPACO.fixo) ESPACO.fixo=await navigator.storage.persist();
   var e=await navigator.storage.estimate(); ESPACO.usadoMB=Math.round((e.usage||0)/1048576); ESPACO.livreMB=Math.round(((e.quota||0)-(e.usage||0))/1048576); ESPACO.em=new Date().toISOString();
   var av=document.getElementById('avisoEspaco'); if(ESPACO.livreMB<500&&!ESPACO.fixo){ if(!av){ av=document.createElement('div'); av.id='avisoEspaco'; av.className='aviso'; document.body.insertBefore(av,document.body.firstChild); }
@@ -4020,7 +4029,7 @@ async function checarNumeros(){ var lojas=LOJAS_ENVIO, out={};
     try{ var st=await uazStatus(inst); if(st.numero){ RT.numeros=RT.numeros||{}; RT.numeros[l]=st.numero; NC.lj=null; } out[l]={cfg:true,envia:!!uazInst(l),ok:st.ok,status:st.status,numero:st.numero,nome:st.nome,motivo:st.motivo,ultQueda:st.ultQueda,logado:st.logado,aoVivo:rtAoVivo(l)}; }catch(e){ out[l]={cfg:true,envia:!!uazInst(l),ok:false,erro:e.message}; } }
   DIAG.st=out; DIAG.em=new Date(); try{ vigiarConexao(out); }catch(e){}
   if(syncAtivo()){ try{ var pid=''; try{ pid=localStorage.getItem('cesta_pcid')||''; if(!pid){ pid=Math.random().toString(36).slice(2,7); localStorage.setItem('cesta_pcid',pid); } }catch(e){} var id=String(S.sync.computador||('sem nome '+(S.loja||'')+' '+pid)).replace(/[.#$\[\]\/]/g,'_').slice(0,60);
-    await fb('PUT','computadores/'+id,{nome:S.sync.computador||'',em:new Date().toISOString(),lojaTela:S.loja||'',numeros:out,radar:RESP.radarEm?RESP.radarEm.toISOString():'',leitura:RESP.ult?RESP.ult.toISOString():'',info:RESP.info||'',varredura:S.varrInfo||'',quedas:RT.hist,usuario:nomeUsuario(AU.user)||'',sse:RT.diag,lidoLoja:RESP.lidoLoja||{},erroLoja:RESP.erroLoja||{},semDados:RESP.semDados||'',espaco:ESPACO,dados:{imports:(S.imports||[]).length,clientes:S.model?S.model.lista.length:0,ate:S.model?S.model.refData:''},sync:{estado:SY.estado||'',msg:String(SY.msg||'').slice(0,120)},nuvem:{n:NV.n,ult:NV.ult,erro:NV.erro,diag:RT.diagNv||{}},versao:VERSAO_CESTA}); }catch(e){} }
+    await fb('PUT','computadores/'+id,{nome:S.sync.computador||'',em:new Date().toISOString(),lojaTela:S.loja||'',numeros:out,radar:RESP.radarEm?RESP.radarEm.toISOString():'',leitura:RESP.ult?RESP.ult.toISOString():'',info:RESP.info||'',varredura:S.varrInfo||'',quedas:RT.hist,usuario:nomeUsuario(AU.user)||'',sse:RT.diag,lidoLoja:RESP.lidoLoja||{},erroLoja:RESP.erroLoja||{},semDados:RESP.semDados||'',espaco:ESPACO,lento:lentoResumo(),dados:{imports:(S.imports||[]).length,clientes:S.model?S.model.lista.length:0,ate:S.model?S.model.refData:''},sync:{estado:SY.estado||'',msg:String(SY.msg||'').slice(0,120)},nuvem:{n:NV.n,ult:NV.ult,erro:NV.erro,diag:RT.diagNv||{}},versao:VERSAO_CESTA}); }catch(e){} }
   if(S.aba==='conversas'||S.aba==='painel') render(); }
 function linhaNumeros(){ var st=DIAG.st, ls=Object.keys(st); if(!ls.length) return '<span class="nota">Verificando os números…</span>';
   return '<div class="numeros">'+ls.map(function(l){ var x=st[l];
@@ -4895,7 +4904,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.22.3', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.22.4', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -5029,6 +5038,7 @@ function pnAtencao(R){ var L=pnLoja(), h=hoje(), it=[];
     if(lr.aberto&&lr.min>=30&&lr.min<1e8&&!foraDoHorario()) pr.push('WhatsApp sem leitura há '+esperaTxt(lr.ult)+(lr.motivo?' ('+lr.motivo+')':''));
     var u=ult[l]; if(!u) pr.push('nunca enviou mensagem'); else if(pnDiasSemEnvio(u,h)>=2) pr.push('sem enviar mensagem desde '+dBR(u).slice(0,5)+' ('+dias(u,h)+' dias)');
     if((FM.aviso||{})[l]&&nf) pr.push(FM.aviso[l]);
+    lentoAlarmes(l).forEach(function(p){ pr.push(p); }); /* v5.22.4 */
     pnAlarmesAuto(l,h).forEach(function(p){ pr.push(p); }); /* v5.21: alarmes que o sistema tem de dar sozinho (IA sem escrever, automático vazio) */
     pr.forEach(function(p){ it.push('<button type="button" class="pn-at-it pn-at-lj" data-pnir="fila|'+l+'"><b>🏪 '+esc(tituloProd(l))+'</b><span>'+esc(p)+'</span></button>'); }); });
   (S.contatos||[]).filter(function(r){ if(r.excluido||!r.sair) return false; var l=lojaReg(r), d=r.resp&&r.resp.em?diaLocal(r.resp.em):r.dia; return d===h&&(!L||l===L)&&podeLoja(l); }).forEach(function(r){ var c=clientePorContato(r);
