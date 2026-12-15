@@ -3769,36 +3769,47 @@ function aeLista(P,l,dia){ var m=S.model, out=[], vis={}; dia=dia||hoje(); var l
 /* v5.21: quantas mensagens ficam guardadas para o automático de hoje (ligado, ainda não montou e antes das AE_ULTIMA_H) */
 async function aeReservaHoje(l){ var h=hoje(); if(!aeAtivaHoje(l,h)||new Date().getHours()>=AE_ULTIMA_H) return 0; await aeLerStatus(l,h); return aeReservaSync(l); }
 /* mesma conta sem ir à nuvem (contadores da tela); montando = o automático já está pondo na fila, então não conta duas vezes (revisão I5) */
-function aeReservaSync(l){ var h=hoje(); if(!aeAtivaHoje(l,h)||new Date().getHours()>=AE_ULTIMA_H) return 0; var v=AE.st[l]&&AE.st[l].dia===h?AE.st[l].v:null; if(v&&(v.st==='pronto'||v.st==='fora'||v.st==='montando')) return 0; return aeCfg().max||AE_RESERVA_PADRAO; }
+function aeReservaSync(l){ var h=hoje(); if(!aeAtivaHoje(l,h)||new Date().getHours()>=AE_ULTIMA_H) return 0; var v=AE.st[l]&&AE.st[l].dia===h?AE.st[l].v:null; if(v&&(v.st==='pronto'||v.st==='fora'||v.st==='montando')) return 0; return (aeCfg().max||AE_RESERVA_PADRAO)+(aeCfg().max&&aeHbExtraDia(h)?AE_HB_EXTRA:0); }
 function aeIaAvisar(l,cob){ try{ fb('PATCH','auto_envio_ia/'+l,{dia:hoje(),ok:cob.ok,alvo:cob.alvo,em:new Date().toISOString(),erro:String(RD.erro||'').slice(0,120)},'print=silent').catch(function(){}); }catch(e){} }
 function aeCoberturaIA(itens){ var alvo=0, ok=0, pode=0; (itens||[]).forEach(function(x){ if(!x||!x.c||!x.sg||!x.sg.mensagem||x.sg.semTema) return; var lj=x.sg.loja||x.c.loja||''; if(!rdLigado(lj)||rdComparacao(x.c)) return; try{ if(!rdProdutos(x.c,x.sg,x.obj).length&&x.obj!=='voltar') return; }catch(e){ return; } alvo++; var e=RD.d[rdChave(x.c,x.linha,x.obj)]; if(rdTem(e)) ok++; else if(!(e&&(e.x==='barrado'||(e.x&&(e.tent||0)>=2)))) pode++; }); return {alvo:alvo,ok:ok,pode:pode}; } /* revisão G1: barrado ou vazio 2× não volta no dia */
 /* v5.21 (14/12): por resultado (08–12/12): pós-venda 29% e repor 24% de resposta primeiro, depois trazer de volta, por último apresentar e boas-vindas; dentro de cada faixa intercala os cartões */
-/* v5.22.1 (Marcelo, 14/12): ordem pelo resultado — 0 pós-venda, repor e convite, 1 trazer de volta, 2 apresentar, boas-vindas e o resto; dentro de cada faixa as linhas se alternam (o hambúrguer de vontade sai às 16h) */
-function aeFaixa(ctx){ var o=(String(ctx||'').match(/:(\w+)$/)||[])[1]||''; return o==='posvenda'||o==='repor'||o==='convite'?0:o==='voltar'?1:2; }
-function aeMistura(lista){ var fx=[[],[],[]]; lista.forEach(function(x){ fx[aeFaixa(x.ctx)].push(x); }); return [].concat.apply([],fx.map(aeMistura0)); }
+/* v5.22.2 (Marcelo, 14/12): o DIA A DIA tem sempre a prioridade no automático — 0 pós-venda e Dia a dia·repor, 1 Dia a dia·trazer de volta, 2 Dia a dia·apresentar/boas-vindas, 3 hambúrguer/churrasco repor e convite, 4 hambúrguer/churrasco trazer de volta, 5 o resto (hambúrguer e churrasco só nas vagas que sobram) */
+function aeFaixa(ctx){ var p=String(ctx||'').split(':'), o=p[p.length-1]||'', ln=p.length>2?p[p.length-2]:'', dia=ln==='dia'||!ln; if(o==='posvenda') return 0; if(dia) return o==='repor'?0:o==='voltar'?1:2; return o==='repor'||o==='convite'?3:o==='voltar'?4:5; }
+var AE_HB_EXTRA=30; /* v5.22.2: vagas do hambúrguer das 16h na sexta e no sábado, além das 60 do dia a dia (contam no limite de 150) */
+function aeEhHb(ctx){ return /:hamb:/.test(String(ctx||'')); }
+function aeHbExtraDia(dia){ var w=new Date(String(dia||hoje())+'T12:00:00').getDay(); return HB_DIAS_PADRAO.indexOf(w)>=0; }
+function aeMistura(lista){ var fx=[[],[],[],[],[],[]]; lista.forEach(function(x){ fx[aeFaixa(x.ctx)].push(x); }); return [].concat.apply([],fx.map(aeMistura0)); }
 function aeMistura0(lista){ var g={}, ord=[]; lista.forEach(function(x){ if(!g[x.ctx]){ g[x.ctx]=[]; ord.push(x.ctx); } g[x.ctx].push(x); }); var out=[], i=0, tem=true; while(tem){ tem=false; ord.forEach(function(k){ if(i<g[k].length){ out.push(g[k][i]); tem=true; } }); i++; } return out; }
 /* a mensagem automática: a do cartão (sem a linha da tela), nunca promoção, desculpas nem passe livre (revisão M5) */
 function aeSg(c,ctx){ return Object.assign({},comSel('',function(){ return sgPronta(c,ctx); }),{semTrava:false,promo:false,desculpas:false}); }
 async function aeMontar(l,dia){ if(AE.iaEspera[l]&&Date.now()<AE.iaEspera[l]) return false; /* revisão G1: esperando a IA, sem gastar banda */ var tv=await aeTravar(l,dia); if(!tv) return false; var path='auto_envio/'+l+'/'+dia, fim, r, hbT=null;
   hbT=setInterval(function(){ fb('PATCH',path,{hb:{'.sv':'timestamp'}}).catch(function(){}); },AE_HB_MS); /* revisão I1: batimento da trava */
   try{ var P=await aeCartoes(l), cE=FM.carregadaEm; await carregarFila(); if(FM.carregadaEm===cE) throw new Error('não consegui ler a fila');
-    var lista=aeLista(P,l,dia), q=aeQuando(dia,new Date()), mxA=aeCfg().max, restoA=0;
-    if(mxA){ var fdA=(FM.feita||{})[l]||{}, feitosA=Object.keys(fdA).filter(function(k){ var x=fdA[k]; return x&&x.auto===dia; }).length; restoA=Math.max(0,mxA-aeNaFila(l,dia)-feitosA); lista=restoA?aeMistura(lista):[]; } /* amostra: quem já entrou hoje (montagem retomada) conta */
+    var lista=aeLista(P,l,dia), q=aeQuando(dia,new Date()), mxA=aeCfg().max, restoA=0, listaH=[], restoH=0, hbX=aeHbExtraDia(dia);
+    if(mxA){ var fdA=(FM.feita||{})[l]||{}, fqA=(FM.fila||{})[l]||{}, usoD=0, usoH=0;
+      Object.keys(fdA).forEach(function(k){ var x=fdA[k]; if(x&&x.auto===dia){ if(hbX&&aeEhHb(x.ctx)) usoH++; else usoD++; } });
+      Object.keys(fqA).forEach(function(k){ var x=fqA[k]; if(x&&x.auto===dia&&(x.st==='aguardando'||x.st==='enviando')){ if(hbX&&aeEhHb(x.ctx)) usoH++; else usoD++; } });
+      if(hbX){ listaH=lista.filter(function(x){ return aeEhHb(x.ctx); }); lista=lista.filter(function(x){ return !aeEhHb(x.ctx); }); restoH=Math.max(0,AE_HB_EXTRA-usoH); listaH=restoH?aeMistura(listaH):[]; }
+      restoA=Math.max(0,mxA-usoD); lista=restoA?aeMistura(lista):[]; } else lista=aeMistura(lista); /* revisão L7: sem amostra o dia a dia também vem primeiro */ /* amostra: quem já entrou hoje (montagem retomada) conta. v5.22.2: na sexta e no sábado o hambúrguer (sai às 16h) tem vagas próprias (AE_HB_EXTRA), além das 60 do dia a dia */
     if(!q) fim={st:'fora',n:0,motivo:'depois das '+AE_ULTIMA_H+'h'};
-    else if(!lista.length) fim={st:'pronto',n:0,cand:0,quando:q};
-    else { var ctxDe={}; lista.forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
-      var cobIA=null; try{ var ateR=Date.now()+AE_IA_MS, lsR=lista.slice(0,restoA?Math.ceil(restoA*1.2):limVagas(l)).map(function(x){ return x.c; }), itR=rdItensDe(lsR,function(c){ return ctxDe[c.chave]; }); await rdGerar(itR,{ate:ateR}); cobIA=aeCoberturaIA(itR); }catch(e){}
+    else if(!lista.length&&!listaH.length) fim={st:'pronto',n:0,cand:0,quando:q};
+    else { var ctxDe={}; lista.concat(listaH).forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
+      var cobIA=null; try{ var ateR=Date.now()+AE_IA_MS, lsR=lista.slice(0,restoA?Math.ceil(restoA*1.2):limVagas(l)).concat(listaH.slice(0,Math.ceil(restoH*1.2))).map(function(x){ return x.c; }), itR=rdItensDe(lsR,function(c){ return ctxDe[c.chave]; }); await rdGerar(itR,{ate:ateR}); cobIA=aeCoberturaIA(itR); }catch(e){}
       /* v5.21 (Marcelo 14/12): a IA é a responsável pelas automáticas. Escreveu para menos da metade = não monta agora e tenta de novo (o texto fixo só entra depois das AE_IA_ATE_H, para não perder o dia) */
       var hIA=new Date().getHours()+new Date().getMinutes()/60, pausaIA=RD.pausa&&Date.now()<RD.pausa.ate?RD.pausa.ate:0, pausaLonga=pausaIA&&new Date(pausaIA).getHours()+new Date(pausaIA).getMinutes()/60>=AE_IA_ATE_H;
       if(cobIA&&cobIA.alvo>=3&&cobIA.ok<cobIA.alvo*AE_IA_MIN&&cobIA.ok+cobIA.pode>=cobIA.alvo*AE_IA_MIN&&!pausaLonga&&hIA<AE_IA_ATE_H){ /* revisão G1: só espera se a IA ainda pode escrever o que falta hoje; tenta de novo em 5 min (ou quando a pausa acabar), sem baixar a fila a cada minuto */
         AE.iaFalta[l]={ok:cobIA.ok,alvo:cobIA.alvo,em:Date.now(),erro:RD.erro||''}; AE.iaEspera[l]=Math.max(Date.now()+AE_IA_REPETE_MS,pausaIA||0); aeIaAvisar(l,cobIA); throw new Error('a IA escreveu só '+cobIA.ok+' de '+cobIA.alvo+' mensagens'+(RD.erro?' ('+RD.erro+')':'')); }
       AE.iaFalta[l]=cobIA&&cobIA.alvo?{ok:cobIA.ok,alvo:cobIA.alvo,em:Date.now(),fim:true}:null;
-      r=await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',max:restoA,ctxDe:function(c){ return ctxDe[c.chave]; },
-        antes:async function(){ try{ var at=await fb('GET',path); return !!(at&&at.pc===tv.pc&&at.st==='montando'); }catch(e){ return false; } }})||{};
+      var antesF=async function(){ try{ var at=await fb('GET',path); return !!(at&&at.pc===tv.pc&&at.st==='montando'); }catch(e){ return false; } };
+      r=lista.length?(await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',max:restoA,ctxDe:function(c){ return ctxDe[c.chave]; },antes:antesF})||{}):{n:0};
       if(r.perdeu){ clearInterval(hbT); AE.st[l]=null; return false; }
+      if(listaH.length&&!r.tentar&&!r.erro){ var rH=await loteUazapi(listaH.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',max:restoH,ctxDe:function(c){ return ctxDe[c.chave]; },antes:antesF})||{};
+        if(rH.perdeu){ clearInterval(hbT); AE.st[l]=null; return false; }
+        if(rH.tentar||rH.erro) throw new Error('hambúrguer: '+(rH.erro||'tentar de novo')); /* revisão I1: o dia a dia já está na fila; tenta de novo só o que falta */
+        r.nDia=r.n||0; r.n=(r.n||0)+(rH.n||0); r.barrados=(r.barrados||0)+(rH.barrados||0); r.foraTeto=(r.foraTeto||0)+(rH.foraTeto||0); r.nHb=rH.n||0; }
       if(r.tentar) throw new Error(r.erro||'tentar de novo');
       if(r.erro) fim={st:'fora',n:0,motivo:r.erro};
-      else fim={st:'pronto',n:r.n||0,cand:lista.length,barrados:r.barrados||0,motivosB:r.motivosB||'',fora:r.fora||'',foraTeto:r.foraTeto||0,quando:q}; } }
+      else fim={st:'pronto',n:r.n||0,nDia:r.nDia!=null?r.nDia:(r.n||0),nHb:r.nHb||0,cand:lista.length+listaH.length,candDia:lista.length,barrados:r.barrados||0,motivosB:r.motivosB||'',fora:r.fora||'',foraTeto:r.foraTeto||0,quando:q}; } }
   catch(e){ clearInterval(hbT); try{ var at=await fb('GET',path); if(at&&at.pc===tv.pc&&at.st==='montando') await fb('DELETE',path); }catch(e2){} AE.st[l]=null; AE.aviso[l]='não montou ('+(e&&e.message||e)+') — tenta de novo '+(AE.iaEspera[l]>Date.now()?'às '+new Date(AE.iaEspera[l]).toTimeString().slice(0,5):'em 1 min'); return false; }
   clearInterval(hbT);
   if(fim.st==='pronto'){ try{ await carregarFila(); }catch(e){} var jaN=aeNaFila(l,dia)+aeContaFeita(l,dia); if(jaN>fim.n) fim.n=jaN; } /* revisão M1: quem já estava na fila (montagem retomada) conta */
@@ -3808,9 +3819,11 @@ async function aeMontar(l,dia){ if(AE.iaEspera[l]&&Date.now()<AE.iaEspera[l]) re
   if(fim.n) toast('Envio automático ('+aeLinhasTxt(dia)+') da loja '+tituloProd(l)+': '+fim.n+' mensagem(ns) na fila, saindo agora no ritmo da loja. Para tirar alguém: Acompanhar → Fila.','ok');
   return true; }
 /* simulação só leitura (teste com os dados reais): o mesmo cálculo e a mesma porta, sem trava, sem fila e sem gravar nada */
-async function aeSimular(l,dia){ var t0=Date.now(), P=await aeCartoes(l), t1=Date.now(), lista=aeLista(P,l,dia||hoje()), ctxDe={}, mxA=aeCfg().max; if(mxA) lista=aeMistura(lista); lista.forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
-  var r=await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia||hoje(),seco:true,quando:'',max:mxA,ctxDe:function(c){ return ctxDe[c.chave]; }})||{};
-  r.msCartoes=t1-t0; r.msTotal=Date.now()-t0; r.cand=lista.length; return r; }
+async function aeSimular(l,dia){ var t0=Date.now(), P=await aeCartoes(l), t1=Date.now(), dS=dia||hoje(), lista=aeLista(P,l,dS), ctxDe={}, mxA=aeCfg().max, listaH=[], hbX=mxA&&aeHbExtraDia(dS);
+  if(hbX){ listaH=aeMistura(lista.filter(function(x){ return aeEhHb(x.ctx); })); lista=lista.filter(function(x){ return !aeEhHb(x.ctx); }); } lista=aeMistura(lista); lista.concat(listaH).forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
+  var r=await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dS,seco:true,quando:'',max:mxA,ctxDe:function(c){ return ctxDe[c.chave]; }})||{};
+  if(listaH.length){ var rH=await loteUazapi(listaH.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dS,seco:true,quando:'',max:AE_HB_EXTRA,ctxDe:function(c){ return ctxDe[c.chave]; }})||{}; r.n=(r.n||0)+(rH.n||0); r.nHb=rH.n||0; r.barrados=(r.barrados||0)+(rH.barrados||0); r.itens=(r.itens||[]).concat(rH.itens||[]); }
+  r.msCartoes=t1-t0; r.msTotal=Date.now()-t0; r.cand=lista.length+listaH.length; return r; }
 async function aeLerStatus(l,dia){ var s=AE.st[l]; if(s&&s.dia===dia&&s.v&&s.v.st!=='montando'&&Date.now()-(s.t||0)<55e3) return; try{ var v=await fb('GET','auto_envio/'+l+'/'+dia); AE.st[l]={dia:dia,v:v||null,t:Date.now()}; }catch(e){} }
 /* relógio: a cada minuto (e ao abrir). Lê a situação de hoje de cada loja ligada (para a faixa) e monta onde este computador é o que envia */
 async function autoEnvioTick(){ if(AE.rodando||!syncAtivo()) return; AE.rodando=true;
@@ -4837,7 +4850,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.22.1', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.22.2', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -4956,7 +4969,7 @@ function pnAlarmesAuto(l,h){ var out=[], ff=(typeof PMC!=='undefined'&&PMC.ff&&P
     if(f&&!f.fim&&Date.now()-f.em<2*3600e3) out.push('🤖 Automático esperando a IA: escreveu '+f.ok+' de '+f.alvo+' mensagens (tenta de novo sozinho; o texto fixo só entra depois das '+AE_IA_ATE_H+'h)'+(f.erro?' · '+f.erro:''));
     if(aeAtivaHoje(l,h)){ var v=ae[h]&&ae[h].st?ae[h]:(AE.st[l]&&AE.st[l].dia===h?AE.st[l].v:null), mx=aeCfg().max, ag=new Date();
       if(!v&&ag.getHours()>=11&&ag.getHours()<19) out.push('📭 Envio automático de hoje ainda não montou (o computador que envia pela loja precisa estar aberto, com login e WhatsApp ligados)');
-      else if(v&&v.st==='pronto'&&mx&&(v.n||0)<mx*0.6) out.push('📭 Envio automático montou só '+num(v.n||0)+' de '+num(mx)+(v.foraTeto?' — o limite do dia já tinha sido usado por outros envios':' — só '+num(v.cand||0)+' clientes com motivo e no dia certo hoje'));
+      else if(v&&v.st==='pronto'&&mx&&(v.nDia!=null?v.nDia:(v.n||0))<mx*0.6) out.push('📭 Envio automático montou só '+num(v.nDia!=null?v.nDia:(v.n||0))+' de '+num(mx)+(v.nDia!=null&&v.nHb?' no dia a dia (+'+num(v.nHb)+' de hambúrguer às 16h)':'')+(v.foraTeto?' — o limite do dia já tinha sido usado por outros envios':' — só '+num(v.candDia!=null?v.candDia:(v.cand||0))+' clientes com motivo e no dia certo hoje'));
       else if(v&&v.st==='fora') out.push('📭 Envio automático de hoje não saiu ('+(v.motivo||'fora do horário')+')'); } }catch(e){}
   return out; }
 function pnAtencao(R){ var L=pnLoja(), h=hoje(), it=[];
