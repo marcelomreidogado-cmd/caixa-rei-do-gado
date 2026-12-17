@@ -49,8 +49,40 @@ const seedPedidos=(pg,n)=>pg.evaluate(async n=>{ const P=window.__pd, m=window._
     ok(antes===0&&depois===6,'dois computadores: sem o canal ao vivo, o 2º recebe os 6 pedidos na conferência leve (antes '+antes+', depois '+depois+')');
     const g0=Object.keys(F.db).length; let gets=0; await B.ctx.route(FB+'/**',r=>{ if(/\/pedidos\//.test(r.request().url())) gets++; return F.h(r); }); await B.pg.evaluate(()=>window.__pd.revVer()); await B.pg.waitForTimeout(400); ok(gets===0,'sem mudança, a conferência leve não baixa os pedidos de novo (leituras: '+gets+')');
     // mesmo pedido mexido nos dois: o estado mais novo vale depois da conferência
-    await B.pg.evaluate(async()=>{ const P=window.__pd, l=Object.keys(P.PD.d).find(x=>Object.keys(P.PD.d[x]||{}).length), id=Object.keys(P.PD.d[l])[0]; const p=Object.assign({},P.PD.d[l][id],{st:'pronto'}); await P.pdSalvar(l,id,p); }); await A.pg.evaluate(()=>window.__pd.revVer()); await A.pg.waitForTimeout(600);
+    await B.pg.evaluate(async()=>{ const P=window.__pd, l=Object.keys(P.PD.d).find(x=>Object.keys(P.PD.d[x]||{}).length), id=Object.keys(P.PD.d[l])[0]; const p=Object.assign({},P.PD.d[l][id],{st:'pronto'}); await P.pdSalvar(l,id,p); }); await B.pg.waitForTimeout(600); await A.pg.evaluate(()=>window.__pd.revVer()); await A.pg.waitForTimeout(600);
     const pr=await A.pg.evaluate(()=>window.__pd.pdLista().filter(p=>p.st==='pronto').length); ok(pr>=1,'mudança feita no 2º computador chega ao 1º ('+pr+' pronto)'); ok(!A.errs.length&&!B.errs.length,'dois computadores: sem erros '+A.errs.concat(B.errs).slice(0,2).join(' // ')); await A.ctx.close(); await B.ctx.close(); }
+  // ---------- 2b. achados da revisão independente ----------
+  { const F=fakeFb(); const hojeISO=new Date(Date.now()-3*36e5).toISOString().slice(0,10); const imp=base(hojeISO,30,5); const A=await abrir(br,F,1440,null,imp), B=await abrir(br,F,1440,null,imp);
+    const sel=()=>{ const P=window.__pd, m=window.__cesta.model, c=m.lista.find(x=>x.loja==='CORONEL'&&!(x.compras||[]).some(d=>d.data>=new Date(Date.now()-8*864e5).toISOString().slice(0,10)))||m.lista.find(x=>x.loja==='CORONEL'); return {K:P.histK(c),cod:c.codigo}; };
+    // (1) oportunidade vencida de 6 dias + mensagem nova = oportunidade nova, aberta, com a antiga no histórico
+    const r1=await A.pg.evaluate(async()=>{ const P=window.__pd, m=window.__cesta.model, c=m.lista.filter(x=>x.loja==='CORONEL')[2], K=P.histK(c); P.OP.d.CORONEL=P.OP.d.CORONEL||{}; P.OP.d.CORONEL[K]={em:new Date(Date.now()-6*864e5).toISOString(),tipo:'preco',txt:'antiga',st:'aberta',nome:c.nome};
+      P.opVerMsgs(c,[{de:'c',em:new Date().toISOString(),txt:'Quanto está o patinho moído?',loja:'CORONEL'}]); await new Promise(r=>setTimeout(r,600)); const o=P.OP.d.CORONEL[K]; return {K,est:P.opEstado(o,K,'CORONEL'),novo:Date.now()-Date.parse(o.em)<60000,hist:(o.hist||[]).map(h=>h.st)}; });
+    ok(r1.est==='aberta'&&r1.novo&&r1.hist.length===1,'oportunidade vencida não bloqueia a nova: '+JSON.stringify(r1));
+    // (3) B fecha a oportunidade; A (sem saber) tenta reabrir pela mesma mensagem antiga: continua fechada na nuvem
+    await B.pg.evaluate(()=>window.__pd.revVer()); await B.pg.waitForTimeout(500);
+    const r3=await B.pg.evaluate(async K=>{ const P=window.__pd; await P.opFechar('CORONEL',K,'perdida','preco'); await new Promise(r=>setTimeout(r,500)); return P.OP.d.CORONEL[K].st; },r1.K);
+    const r3b=await A.pg.evaluate(async K=>{ const P=window.__pd, c=window.__cesta.model.lista.filter(x=>x.loja==='CORONEL')[2]; P.opAbrir('CORONEL',K,{em:new Date(Date.now()-5000).toISOString(),tipo:'pedido',txt:'quero',st:'aberta',nome:c.nome},new Date(Date.now()-5000).toISOString()); await new Promise(r=>setTimeout(r,800)); return P.OP.d.CORONEL[K].st; },r1.K);
+    const nuvem=(()=>{ let o=F.db; const ach=(x)=>{ if(!x||typeof x!=='object') return null; if(x.oport&&x.oport.CORONEL) return x.oport.CORONEL[r1.K]; for(const k in x){ const r=ach(x[k]); if(r) return r; } return null; }; return ach(o); })();
+    ok(r3==='perdida'&&nuvem&&nuvem.st==='perdida'&&r3b==='perdida','oportunidade fechada em um computador não é reaberta por outro (B '+r3+', A '+r3b+', nuvem '+(nuvem&&nuvem.st)+')');
+    // (3b) B marca Pronto; A edita o mesmo pedido sem ter recebido: o Pronto fica
+    await seedPedidos(A.pg,3); await A.pg.waitForTimeout(500); await B.pg.evaluate(()=>window.__pd.revVer()); await B.pg.waitForTimeout(600);
+    const pid=await B.pg.evaluate(async()=>{ const P=window.__pd, L=P.pdLista().filter(p=>p.st==='aberto')[0]; P.pdMudar(L.loja,L.id,{st:'pronto'}); await new Promise(r=>setTimeout(r,500)); return [L.loja,L.id]; });
+    await A.pg.evaluate(async a=>{ const P=window.__pd; P.pdMudar(a[0],a[1],{obs:'sem gordura',alt:{em:new Date().toISOString(),por:'t'}}); await new Promise(r=>setTimeout(r,500)); },pid);
+    const nv=(()=>{ const ach=(x)=>{ if(!x||typeof x!=='object') return null; if(x.pedidos&&x.pedidos[pid[0]]&&x.pedidos[pid[0]][pid[1]]) return x.pedidos[pid[0]][pid[1]]; for(const k in x){ const r=ach(x[k]); if(r) return r; } return null; }; return ach(F.db); })();
+    ok(nv&&nv.st==='pronto'&&nv.obs==='sem gordura','editar em um computador não desfaz o Pronto marcado em outro: '+JSON.stringify(nv&&{st:nv.st,obs:nv.obs}));
+    // (8) banda: com o canal ao vivo fora, 10 mudanças = o outro computador baixa só avisos pequenos + os itens, nunca o nó inteiro
+    let cheio=0, bytes=0; await B.ctx.route(FB+'/**',async r=>{ const u=r.request().url(); if(r.request().method()==='GET'&&/\/(pedidos|oport)\/[A-Z]+\.json/.test(u)) cheio++; return F.h(r); });
+    await seedPedidos(A.pg,10); await A.pg.waitForTimeout(600); await B.pg.evaluate(()=>window.__pd.revVer()); await B.pg.waitForTimeout(900); const nB=await B.pg.evaluate(()=>window.__pd.pdLista().length);
+    ok(cheio===0&&nB>=10,'canal ao vivo fora: o 2º computador recebe as mudanças sem baixar o nó inteiro (leituras inteiras '+cheio+', pedidos '+nB+')');
+    // (2) nuvem travada (não responde): o pedido fica guardado no computador, sobrevive à recarga e sobe quando a nuvem volta
+    let trava=true; const pend=[]; await A.ctx.unroute(FB+'/**'); await A.ctx.route(FB+'/**',r=>{ if(trava&&r.request().method()!=='GET'){ pend.push(r); return; } return F.h(r); });
+    await A.pg.evaluate(()=>{ const P=window.__pd; P.pdSalvar('BINGEN','travado1',{n:1,nome:'Cliente Travado',em:new Date().toISOString(),por:'t',st:'aberto',dia:new Date().toLocaleDateString('sv-SE'),modo:'retira',itens:[{p:'Picanha',q:'1 kg'}],total:150}); });
+    await A.pg.waitForTimeout(300); const loc=await A.pg.evaluate(()=>({tela:window.__pd.pdLista().some(p=>p.id==='travado1'),guard:window.__pd.PD.pend.some(x=>/travado1/.test(x.p))}));
+    ok(loc.tela&&loc.guard,'nuvem travada: pedido aparece na tela e fica guardado no computador na hora '+JSON.stringify(loc));
+    await A.pg.reload(); await A.pg.waitForFunction(()=>window.__cesta&&window.__cesta.model&&window.__pd&&window.__pd.PD.ok,null,{timeout:60000}).catch(()=>{}); const dep=await A.pg.evaluate(()=>window.__pd.pdLista().some(p=>p.id==='travado1'));
+    ok(dep,'nuvem travada: depois de recarregar a página o pedido continua lá'); trava=false; await A.pg.evaluate(()=>window.__pd.pdReenviar()); await A.pg.waitForTimeout(18000); await A.pg.evaluate(()=>window.__pd.pdReenviar()); await A.pg.waitForTimeout(1500);
+    const sub=JSON.stringify(F.db).includes('travado1'), fila=await A.pg.evaluate(()=>window.__pd.PD.pend.length); ok(sub&&fila===0,'nuvem voltou: o pedido sobe e a fila esvazia (na nuvem '+sub+', fila '+fila+')');
+    ok(!A.errs.length&&!B.errs.length,'revisão: sem erros '+A.errs.concat(B.errs).slice(0,2).join(' // ')); await A.ctx.close(); await B.ctx.close(); }
   // ---------- 3. desempenho: base grande, CPU 4x mais lenta ----------
   { const F=fakeFb(); const hojeISO=new Date(Date.now()-3*36e5).toISOString().slice(0,10); const imp=base(hojeISO,4500,6); console.log('== desempenho: '+imp.linhas.length+' linhas, 4500 clientes');
     const {ctx,pg,errs}=await abrir(br,F,1440,null,imp); const cdp=await ctx.newCDPSession(pg); await seedPedidos(pg,600);
