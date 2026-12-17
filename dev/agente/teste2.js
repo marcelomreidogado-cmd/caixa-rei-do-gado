@@ -9,7 +9,7 @@ const SCRIPT=/script\.google\.com\/macros/;
     if(b.acao==='status') out={ok:true,chave:true,uso:0,limite:100};
     else if(b.acao==='redigir2'&&velho) out={erro:'ação desconhecida'};
     else { const tx={}; (b.itens||[]).forEach((f,i)=>{ const p=(f.produtos||[])[0]||{}, nm=p.nome||'produto';
-        tx[f.id]= modo==='valor'?'O '+nm+' está R$ 50,00 o quilo. Vai querer?' : modo==='marca'?'O '+nm+' está com [desconto] hoje. Vai querer?' : modo==='dia'?'Quinta pede '+nm+'. Vai querer?' : modo==='dois'?'O '+nm+' e '+(((f.produtos||[])[1]||{}).nome||'a alcatra em bife')+' estão por [preço]. Vai querer?' : modo==='inicio'?'[hoje] pede '+nm+'. Vai querer?' : modo==='marcaVelha'?'Vai querer '+nm+' [neste dia]?' : modo==='preco2'?'Vai querer '+nm+'? Está [preço 2].'
+        tx[f.id]= modo==='valor'?'O '+nm+' está R$ 50,00 o quilo. Vai querer?' : modo==='marca'?'O '+nm+' está com [desconto] hoje. Vai querer?' : modo==='dia'?'Quinta pede '+nm+'. Vai querer?' : modo==='dois'?'O '+nm+' e '+(((f.produtos||[])[1]||{}).nome||'a alcatra em bife')+' estão por [preço]. Vai querer?' : modo==='inicio'?'[hoje] pede '+nm+'.'+(p.marcaPreco?' Está '+p.marcaPreco+'.':'')+' Vai querer?' : modo==='marcaVelha'?'Vai querer '+nm+' [neste dia]?' : modo==='preco2'?'Vai querer '+nm+'? Está [preço 2].'
           : b.acao==='redigir2'?(p.marcaPreco?nm.charAt(0).toUpperCase()+nm.slice(1)+' está '+p.marcaPreco+'. Vai querer [neste dia]?':'Vai querer '+nm+' [neste dia]?') : 'Vai precisar de '+nm+' essa semana?'; });
       out={ok:true,v:b.acao==='redigir2'?2:undefined,textos:tx,barrados:{},uso:1,limite:100,modelo:b.acao==='redigir2'?'claude-opus-5-5':'claude-haiku-5-5'}; }
     r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(out)}); });
@@ -29,7 +29,7 @@ const SCRIPT=/script\.google\.com\/macros/;
   ok(!/R\$|\d{2}[.,]\d{2}/.test(JSON.stringify(fs0)),'nenhum valor em reais vai para a IA'); ok(fs0.some(f=>f.produtos[0]&&f.produtos[0].marcaPreco==='[preço]'),'produto com preço confiável leva a marca [preço]');
   const comP=g.itens.filter(x=>x.preco), ia=g.itens.filter(x=>x.red==='ia');
   ok(ia.length===g.itens.length&&g.itens.every(x=>x.ok),'ligado: '+ia.length+' de '+g.itens.length+' escritas pela IA e liberadas pela porta ('+g.itens.filter(x=>!x.ok||x.red!=='ia').slice(0,2).map(x=>x.bar+' '+x.mot+' | '+x.cache).join(' || ')+')');
-  ok(comP.length>=3&&comP.every(x=>x.msg.indexOf(x.preco)>=0),'o preço escrito é o do relatório, posto pelo sistema ('+(comP[0]||{}).msg+')'); ok(g.itens.every(x=>/nesta quarta/.test(x.msg)&&!/\[|ZZ/.test(x.msg)),'o dia da semana é o de hoje, posto pelo sistema; nenhuma marca sobra no texto');
+  ok(comP.length>=3&&comP.every(x=>x.msg.indexOf(x.preco)>=0||/^ag:(dupla|completo)\//.test(x.ab)),'o preço escrito é o do relatório, posto pelo sistema ('+(comP[0]||{}).msg+')'); ok(g.itens.every(x=>/nesta quarta/.test(x.msg)&&!/\[|ZZ/.test(x.msg)),'o dia da semana é o de hoje, posto pelo sistema; nenhuma marca sobra no texto');
   ok(g.itens.every(x=>/^ag:[a-z]+\/[a-z]+$/.test(x.ab)),'abordagem gravada no envio para o aprendizado ('+g.itens[0].ab+')');
   const abs=new Set(fs0.map(f=>f.abordagem)), cms=new Set(fs0.map(f=>f.comeco)), maxAb=Math.max(...[...abs].map(a=>fs0.filter(f=>f.abordagem===a).length));
   ok(abs.size>=3&&cms.size>=4&&maxAb<=fs0.length*0.6,'variedade por construção: '+abs.size+' abordagens e '+cms.size+' começos em '+fs0.length+' clientes (a mais usada: '+maxAb+')');
