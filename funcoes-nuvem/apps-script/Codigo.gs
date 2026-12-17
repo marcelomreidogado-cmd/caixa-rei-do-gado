@@ -213,10 +213,12 @@ function lerJSON_(t) { t = String(t || ''); var a = t.indexOf('{'), b = t.lastIn
 // modelos em ordem: o principal (propriedade MODELO) e o plano B (propriedade MODELO_B, padrão Sonnet 5.5)
 function modelos_() { var a = prop_('MODELO') || MODELO_PADRAO, b = prop_('MODELO_B') || MODELO_B_PADRAO; return a === b ? [a] : [a, b]; }
 // chama a IA com retentativa (429/5xx/sem resposta: espera e tenta de novo) e troca de modelo; ok só quando aceitar(texto) devolve algo
-function chamarIA_(chave, modelos, sistema, conteudo, maxTok, aceitar) {
+function chamarIA_(chave, modelos, sistema, conteudo, maxTok, aceitar, ate) {
   var ult = 'IA fora do ar';
+  // revisão I4b: com prazo (ate), não começa uma tentativa nova se não der tempo de terminar (a Cesta desiste em 150 s)
   for (var m = 0; m < modelos.length; m++) {
     for (var tent = 0; tent < 2; tent++) {
+      if (ate && Date.now() > ate - 25000) return { ok: false, erro: ult === 'IA fora do ar' ? 'IA demorou demais' : ult };
       try {
         if (tent) Utilities.sleep(2000);
         var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
@@ -247,14 +249,14 @@ var REVISOR_IA = [
 // Agora: mais espaço, até 3 tentativas e leitura das respostas que vieram inteiras mesmo com o JSON cortado (o que não veio = reprovado).
 function lerParesRev_(t) { var o = null, re = /"([A-Za-z0-9:_~-]{1,120})"\s*:\s*"((?:[^"\\]|\\.)*)"/g, m; t = String(t || '');
   while ((m = re.exec(t))) { if (!o) o = {}; try { o[m[1]] = JSON.parse('"' + m[2] + '"'); } catch (e) { } } return o; }
-function revisarIA_(chave, modelo, itens, textos) {
+function revisarIA_(chave, modelo, itens, textos, ate) {
   var pedido = itens.map(function (it) { return { id: it.id, objetivo: it.objetivo, loja: it.loja, linha: it.linha, diaHojeNome: it.diaHojeNome, produtos: it.produtos, recusas: it.recusas, texto: textos[it.id] }; });
   var ms = [modelo].concat(modelos_().filter(function (x) { return x !== modelo; }));
-  var g = chamarIA_(chave, ms, REVISOR_IA, JSON.stringify({ itens: pedido }), 90 * itens.length + 200, function (tx) { return lerJSON_(tx) || lerParesRev_(tx); });
+  var g = chamarIA_(chave, ms, REVISOR_IA, JSON.stringify({ itens: pedido }), 90 * itens.length + 200, function (tx) { return lerJSON_(tx) || lerParesRev_(tx); }, ate);
   return g.ok ? (lerJSON_(g.txt) || lerParesRev_(g.txt)) : null;
 }
 function redator_(b) {
-  var t = !!b.teste, n0 = 0, reservado = false;
+  var t = !!b.teste, n0 = 0, reservado = false, ate = Date.now() + 115000; // prazo do script: a Cesta espera até 150 s
   try {
     if (ocupado_()) return json_({ erro: 'ocupado' }); // antes de qualquer consulta (protege a cota da leitura do WhatsApp)
     var em = emailDoToken_(b.token);
@@ -268,7 +270,7 @@ function redator_(b) {
     n0 = itens.length; if (!reservar_(n0, t)) return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); reservado = true;
     var modelo = prop_('MODELO') || MODELO_PADRAO;
     // v5.22.5 (Marcelo 17/12: a IA não pode ficar parada): até 2 tentativas por modelo e, se o principal falhar, o modelo B (Sonnet) naquele lote
-    var g = chamarIA_(chave, modelos_(), sistemaIA_(), 'Escreva o meio da mensagem de cada cliente abaixo e devolva só o JSON {id: texto}.\n' + JSON.stringify({ itens: itens }), 120 * itens.length + 200, function (tx) { return lerJSON_(tx) || lerParesRev_(tx); }); // JSON cortado: aproveita os textos que vieram inteiros
+    var g = chamarIA_(chave, modelos_(), sistemaIA_(), 'Escreva o meio da mensagem de cada cliente abaixo e devolva só o JSON {id: texto}.\n' + JSON.stringify({ itens: itens }), 120 * itens.length + 200, function (tx) { return lerJSON_(tx) || lerParesRev_(tx); }, ate); // JSON cortado: aproveita os textos que vieram inteiros
     if (!g.ok) { devolver_(n0, t); if (!t) alertar_('IA parada', 'Os dois modelos falharam (' + (g.erro || '?') + ') às ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'HH:mm') + '. A Cesta tenta de novo em 2 minutos.'); return json_({ erro: g.erro || 'IA fora do ar' }); }
     var txt = g.txt; modelo = g.modelo;
     var o = lerJSON_(txt) || lerParesRev_(txt) || {}, textos = {};
@@ -278,10 +280,10 @@ function redator_(b) {
     var barrados = {};
     if (nT) {
       if (!reservar_(nT, t)) { return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); }
-      var ap = revisarIA_(chave, modelo, itens.filter(function (it) { return textos[it.id]; }), textos);
+      var ap = revisarIA_(chave, modelo, itens.filter(function (it) { return textos[it.id]; }), textos, ate);
       // v5.22.5: o que o revisor não respondeu (JSON cortado ou revisor fora) é conferido de novo, em grupos de 3, antes de desistir
       var falta = itens.filter(function (it) { return textos[it.id] && !(ap && typeof ap[it.id] === 'string'); });
-      for (var fi = 0; fi < falta.length; fi += 3) { var ap2 = revisarIA_(chave, modelo, falta.slice(fi, fi + 3), textos); if (ap2) { ap = ap || {}; Object.keys(ap2).forEach(function (k) { ap[k] = ap2[k]; }); } }
+      for (var fi = 0; ap && fi < falta.length && Date.now() < ate - 25000; fi += 3) { var ap2 = revisarIA_(chave, modelo, falta.slice(fi, fi + 3), textos, ate); if (ap2) { ap = ap || {}; Object.keys(ap2).forEach(function (k) { ap[k] = ap2[k]; }); } }
       if (!ap) { devolver_(nT, t); if (!t) alertar_('IA parada', 'O revisor não respondeu nem com o modelo B às ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'HH:mm') + '. A Cesta tenta de novo em 2 minutos.'); return json_({ erro: 'revisão da IA falhou' }); }
       Object.keys(textos).forEach(function (id) { var v = ap[id]; if (v !== 'ok') { barrados[id] = typeof v === 'string' && v ? v.slice(0, 120) : 'sem aprovação'; delete textos[id]; } });
       nT = Object.keys(textos).length;
@@ -473,19 +475,20 @@ function testarIA() { var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/me
 // conferencia/{dia} (aparece no Painel da Cesta) e manda alerta por WhatsApp ao Marcelo só quando há problema.
 // O Claude lê o mesmo resumo às 19h por doGet(?acao=conferencia&k=CHAVE) e corrige o código quando a falha é de programa.
 // Sem nome nem telefone de cliente no resumo.
-function alertar_(assunto, corpo) {
+function alertar_(assunto, corpo, chave) {
   // v5.22.5 (Marcelo 17/12): alerta por WhatsApp no celular do Marcelo, mandado pelo computador da loja que estiver aberto (a Cesta lê alertas/ e envia pela Uazapi).
+  // Mesma chave da Cesta (alertas/{dia}_{chave}): um alerta por dia por assunto, venha da Cesta ou daqui.
   try {
-    var k = (hoje_() + '_' + String(assunto).replace(/[^A-Za-z0-9]+/g, '_')).slice(0, 90);
-    if (fb_('get', 'alertas_k/' + k)) return; fb_('put', 'alertas_k/' + k, { '.sv': 'timestamp' });
-    fb_('put', 'alertas/' + chaveTempo_(), { em: new Date().toISOString(), txt: (assunto + '\n' + corpo).slice(0, 900), k: k, st: 'novo', de: 'script' });
+    var k = hoje_() + '_' + String(chave || assunto).replace(/[^A-Za-z0-9_]+/g, '_').slice(0, 80);
+    if (fb_('get', 'alertas/' + k)) return;
+    fb_('put', 'alertas/' + k, { em: new Date().toISOString(), txt: (assunto + '\n' + corpo).slice(0, 900), k: k, st: 'novo', de: 'script' });
   } catch (e) { console.error('alerta', e && e.message); }
 }
 function conferencia_() {
   var dia = hoje_(), agora = new Date(), prob = [], fez = [], num = { lojas: {} };
   var ae = fb_('get', 'auto_envio') || {}, ia = fb_('get', 'auto_envio_ia') || {}, cont = fb_('get', 'fila_cont') || {};
   var cfgAE = {}; try { cfgAE = JSON.parse(((fb_('get', 'config/autoEnvio') || {}).v) || '{}'); } catch (e) { }
-  var ativas = cfgAE.lojas22 || {}, wd = new Date(dia + 'T12:00:00-03:00').getDay();
+  var ativas = cfgAE.lojas22 || cfgAE.lojas21 || cfgAE.lojas20 || cfgAE.ativas || cfgAE.lojas || {}, wd = new Date(dia + 'T12:00:00-03:00').getDay();
   // relatório de vendas: o fim do período mais recente importado
   var im = fb_('get', 'imports_meta') || {}, ref = ''; Object.keys(im).forEach(function (k) { var f = (im[k] || {}).periodoFim || ''; if (f > ref) ref = f; });
   var dR = Utilities.formatDate(new Date(Date.parse(dia + 'T12:00:00-03:00') - 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd'); if (new Date(dR + 'T12:00:00-03:00').getDay() === 1) dR = Utilities.formatDate(new Date(Date.parse(dR + 'T12:00:00-03:00') - 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
@@ -505,7 +508,7 @@ function conferencia_() {
     var presas = {}; Object.keys(fila).forEach(function (k) { var x = fila[k] || {}; var q = Date.parse(x.quando || '') || 0, c = Date.parse(x.criado || '') || 0;
       if (x.st === 'aguardando' && Math.max(q, c) && Math.max(q, c) < Date.now() - 48 * 3600e3) presas[k] = x; });
     n.presas = Object.keys(presas).length;
-    if (n.presas) { try { fb_('put', 'backup_fila/' + dia + '_conferencia_' + l, { em: agora.toISOString(), por: 'conferência diária', itens: presas }); var ok = fb_('get', 'backup_fila/' + dia + '_conferencia_' + l + '/itens') || {};
+    if (n.presas) { try { var bkK = 'backup_fila/' + dia + '_conferencia_' + l + '_' + chaveTempo_(); fb_('put', bkK, { em: agora.toISOString(), por: 'conferência diária', itens: presas }); var ok = fb_('get', bkK + '/itens') || {};
         Object.keys(presas).forEach(function (k) { if (ok[k]) { var at = fb_('get', 'fila/' + l + '/' + k); if (at && at.st === 'aguardando') { fb_('delete', 'fila/' + l + '/' + k); n.apagadas++; } } });
         fez.push(l + ': ' + n.apagadas + ' mensagens presas na fila há mais de 2 dias foram apagadas (cópia em backup_fila).'); } catch (e) { prob.push(l + ': fila presa (' + n.presas + ') e não consegui apagar: ' + (e && e.message)); } }
     var v = (ae[l] || {})[dia];
@@ -526,11 +529,11 @@ function conferencia_() {
   var res = { dia: dia, em: agora.toISOString(), ok: !prob.length, problemas: prob, consertado: fez, numeros: num };
   fb_('put', 'conferencia/' + dia, res);
   if (prob.length || fez.length) alertar_('Conferência do dia ' + dia.split('-').reverse().join('/') + (prob.length ? ': ' + prob.length + ' problema(s)' : ': consertado sozinho'),
-    (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).');
+    (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).', 'conferencia');
   return res;
 }
-function conferenciaDiaria() { try { var r = conferencia_(); console.log(JSON.stringify(r).slice(0, 4000)); } catch (e) { console.error('conferência', e && e.message); alertar_('Conferência do dia falhou', String(e && e.message)); } }
-// rodar UMA vez pelo editor: cria o gatilho das 19h (apaga os antigos desta função antes) e a chave de leitura do resumo
+function conferenciaDiaria() { try { var r = conferencia_(); console.log(JSON.stringify(r).slice(0, 4000)); } catch (e) { console.error('conferência', e && e.message); alertar_('Conferência do dia falhou', String(e && e.message), 'conferencia_falhou'); } }
+// rodar UMA vez pelo editor: cria o gatilho das 18h45 (apaga os antigos desta função antes) e a chave de leitura do resumo
 function ligarConferencia() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'conferenciaDiaria') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('conferenciaDiaria').timeBased().atHour(18).nearMinute(45).everyDays(1).inTimezone('America/Sao_Paulo').create();
