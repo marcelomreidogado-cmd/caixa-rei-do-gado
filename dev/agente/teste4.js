@@ -17,7 +17,7 @@ const B=require('./base.js'), fs=require('fs'), path=require('path'); let OK=0, 
   const r=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, m=P.S.model, o={erros:[]}; P.S.cfg.redator={ligado:true,v2:{lojas:{CORONEL:true,CORREAS:true,BINGEN:true}}};
     const cl=n=>m.lista.find(c=>c.nome.indexOf(n)===0), it=(c,l,ob)=>{ const R=A.cestaDaLinha(c,l,{objetivo:ob,loja:c.loja}); return {ok:R.ok,mot:R.motivo,its:R.itens.map(x=>[x.nome,x.produto,(A.agPreco(x,c.loja)||{}).v||null])}; };
     try{ o.a1=it(cl('ZELIA'),'dia','voltar'); o.a2=it(cl('ZULMIRA'),'dia','repor'); o.a3=it(cl('ZACARIAS'),'dia','voltar'); o.a4=it(cl('ZENAIDE'),'churrasco','repor'); o.a5=it(cl('ZORAIDE'),'churrasco','repor'); o.a6=it(cl('ZULEICA'),'churrasco','voltar');
-      o.un=[A.agUn({produto:'LING CUIABANA SEARA GOURMET'},'un'),A.agUn({produto:'LINGUA DEFUMADA'},'un')]; o.sec=['LING COSTELA VPJ','COXINHA TEMP','CORACAO ESPETO TEMP','LINGUA DEFUMADA','PICANHA ANGUS'].map(A.agSecund);
+      o.un=[A.agUn({produto:'LING CUIABANA SEARA GOURMET'},'un'),A.agUn({produto:'LINGUA DEFUMADA'},'un'),A.agUn({produto:'NABRASA PERNIL PACOTE 0,700G'},'a unidade')]; o.sec=['LING COSTELA VPJ','COXINHA TEMP','CORACAO ESPETO TEMP','LINGUA DEFUMADA','PICANHA ANGUS','NABRASA PERNIL PACOTE 0,700G'].map(A.agSecund); o.natP=A.nomeNatural('NABRASA PERNIL PACOTE 0,700G');
       o.nat=['PICANHA ESTANCIA LEVE','PICANHA PULL GRILL','SOBRECOXA TEMPERADA'].map(A.nomeNatural);
       const c1=cl('ZELIA'), sg=P.sgPronta(c1,'pronta:dia:voltar'), b=A.agBriefDe(c1,sg,'dia','voltar'); o.b1={ab:b.abordagem,obj:b.objetivo,pO:!!b.precoObrig,fe:b.fecho,p:b.produtos};
       const tx=b.precoObrig?'Lembramos de você. O patinho moído está por [preço]. Quer de novo?':'Faz um tempo que você não leva o patinho moído. Aconteceu alguma coisa?';
@@ -33,7 +33,7 @@ const B=require('./base.js'), fs=require('fs'), path=require('path'); let OK=0, 
   ok(r.a4&&!r.a4.ok&&/carne principal/.test(r.a4.mot),'só linguiça: fica fora '+JSON.stringify(r.a4));
   ok(r.a5&&r.a5.ok&&r.a5.its[0][0]==='picanha Estância'&&r.a5.its.length>=2,'picanha (com a marca) primeiro, linguiça junto '+JSON.stringify(r.a5));
   ok(r.a6&&!r.a6.ok&&/dia a dia e hambúrguer/.test(r.a6.mot),'trazer de volta não vale para churrasco '+JSON.stringify(r.a6));
-  ok(r.un&&r.un[0]==='o pacote'&&r.un[1]==='a unidade','linguiça por pacote '+JSON.stringify(r.un)); ok(r.sec&&r.sec.join()==='true,true,true,false,false','secundários: linguiça, coxinha, coração '+r.sec);
+  ok(r.un&&r.un[0]==='o pacote'&&r.un[1]==='a unidade'&&(r.natP!=='linguiça de pernil'||r.un[2]==='o pacote com 700 g'),'linguiça por pacote '+JSON.stringify(r.un)+' '+r.natP); ok(r.sec&&r.sec.slice(0,5).join()==='true,true,true,false,false'&&(r.natP!=='linguiça de pernil'||r.sec[5]===true),'secundários: linguiça, coxinha, coração '+r.sec);
   ok(r.nat&&r.nat.join('|')==='picanha Estância|picanha Pull Grill|sobrecoxa desossada temperada','nomes '+r.nat);
   ok(r.b1&&/^(aconteceu|lembramos|porque)$/.test(r.b1.ab)&&r.b1.obj==='voltar'&&r.b1.p[0].nome==='patinho moído','ficha de trazer de volta '+JSON.stringify(r.b1));
   ok(r.v&&/^OK /.test(r.v[0]),'trazer de volta de verdade passa no redator novo: '+(r.v||[])[0]); ok(r.v&&r.v[1]!=='PASSOU','no redator antigo a trava do sumiço continua: '+(r.v||[])[1]); ok(r.v&&r.v[2]!=='PASSOU','"você sumiu" é recusado: '+(r.v||[])[2]); ok(r.v&&r.v[3]!=='PASSOU','nome antigo (em peça) para quem levava moído é recusado: '+(r.v||[])[3]);
