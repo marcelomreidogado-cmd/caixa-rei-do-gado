@@ -1,0 +1,43 @@
+// Retorno do Marcelo sobre as 52 (17/12, 14h47): patinho/alcatra em peça pela data da compra, linguiça/coxinha/coração só com carne principal,
+// trazer de volta de verdade e só dia a dia/hambúrguer, apresentar com "Já provou…", picanha com a marca, linguiça por pacote.
+// Uso: NODE_PATH=$(npm root -g) node dev/agente/teste4.js
+const B=require('./base.js'), fs=require('fs'), path=require('path'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c) OK++; else { FALHA.push(m); console.log('  ✗',m); } };
+(async()=>{ const br=await B.chromium.launch(); const dados=h=>{ const imp=B.dados(h), L=imp.linhas, add=n=>new Date(Date.parse(h+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+    const pr={PP:['000301','PATINHO PECA',69.9],AP:['000302','ALCATRA PECA',73.9],LC:['000303','LING CUIABANA SEARA GOURMET',24.9],PE:['000304','PICANHA ESTANCIA LEVE',129.9],ST:['000305','SOBRECOXA TEMPERADA',44.9]};
+    ['001','002','003'].forEach((lj,j)=>{ Object.values(pr).forEach((p,k)=>{ [1,2].forEach((q,z)=>{ L.push([add(-1),lj,'DQ'+j+k+z,'CLIENTE PRECO '+['UM','DOIS','TRES'][j],p[0],p[1],q,p[2],Math.round(q*p[2]*100)/100,0,'98'+j]); }); }); });
+    const cli=(cod,nome,vendas)=>{ imp.clientes[cod]={nome,bairro:'CENTRO',tel:'(24) 99888-'+cod.slice(-4)}; vendas.forEach((v,i)=>{ const p=pr[v[1]]; L.push([add(v[0]),'001','DZ'+cod+i,nome,p[0],p[1],v[2]||1,p[2],Math.round((v[2]||1)*p[2]*100)/100,0,cod]); }); };
+    cli('97001','ZELIA ANTIGA UM',[[-49,'PP'],[-56,'PP'],[-63,'PP'],[-70,'PP']]);
+    cli('97002','ZULMIRA NOVA DOIS',[[-14,'PP'],[-21,'PP'],[-28,'PP'],[-35,'PP']]);
+    cli('97003','ZACARIAS VELHO TRES',[[-49,'AP'],[-56,'AP'],[-63,'AP'],[-70,'AP']]);
+    cli('97004','ZENAIDE QUATRO',[[-14,'LC',2],[-21,'LC',2],[-28,'LC',2],[-35,'LC',2]]);
+    cli('97005','ZORAIDE CINCO',[[-14,'LC',2],[-21,'LC',2],[-28,'LC',2],[-35,'LC',2],[-42,'LC',2],[-14,'PE'],[-21,'PE'],[-28,'PE'],[-35,'PE']]);
+    cli('97006','ZULEICA SEIS',[[-42,'PE'],[-49,'PE'],[-56,'PE'],[-63,'PE']]);
+    imp.nLinhas=L.length; return imp; };
+  const {pg,errs}=await B.abrir(br,{agora:'2026-12-18T10:30',dados}); console.log('== sexta 18/12 10h30');
+  const r=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, m=P.S.model, o={erros:[]}; P.S.cfg.redator={ligado:true,v2:{lojas:{CORONEL:true,CORREAS:true,BINGEN:true}}};
+    const cl=n=>m.lista.find(c=>c.nome.indexOf(n)===0), it=(c,l,ob)=>{ const R=A.cestaDaLinha(c,l,{objetivo:ob,loja:c.loja}); return {ok:R.ok,mot:R.motivo,its:R.itens.map(x=>[x.nome,x.produto,(A.agPreco(x,c.loja)||{}).v||null])}; };
+    try{ o.a1=it(cl('ZELIA'),'dia','voltar'); o.a2=it(cl('ZULMIRA'),'dia','repor'); o.a3=it(cl('ZACARIAS'),'dia','voltar'); o.a4=it(cl('ZENAIDE'),'churrasco','repor'); o.a5=it(cl('ZORAIDE'),'churrasco','repor'); o.a6=it(cl('ZULEICA'),'churrasco','voltar');
+      o.un=[A.agUn({produto:'LING CUIABANA SEARA GOURMET'},'un'),A.agUn({produto:'LINGUA DEFUMADA'},'un')]; o.sec=['LING COSTELA VPJ','COXINHA TEMP','CORACAO ESPETO TEMP','LINGUA DEFUMADA','PICANHA ANGUS'].map(A.agSecund);
+      o.nat=['PICANHA ESTANCIA LEVE','PICANHA PULL GRILL','SOBRECOXA TEMPERADA'].map(A.nomeNatural);
+      const c1=cl('ZELIA'), sg=P.sgPronta(c1,'pronta:dia:voltar'), b=A.agBriefDe(c1,sg,'dia','voltar'); o.b1={ab:b.abordagem,obj:b.objetivo,pO:!!b.precoObrig,fe:b.fecho,p:b.produtos};
+      const tx=b.precoObrig?'Lembramos de você. O patinho moído está por [preço]. Quer de novo?':'Faz um tempo que você não leva o patinho moído. Aconteceu alguma coisa?';
+      const v1=A.rdMontar(c1,sg,'dia','voltar',tx,true), v0=A.rdMontar(c1,sg,'dia','voltar','Faz um tempo que você não leva o patinho moído. Vai querer?',false), v2=A.rdMontar(c1,sg,'dia','voltar','Você sumiu. Quer de novo o patinho moído?',true), v3=A.rdMontar(c1,sg,'dia','voltar',tx.replace('patinho moído','patinho em peça'),true);
+      o.v=[v1.ok?'OK '+v1.txt.split('\n')[0]:v1.motivo,v0.ok?'PASSOU':v0.motivo,v2.ok?'PASSOU':v2.motivo,v3.ok?'PASSOU':v3.motivo];
+      o.ap=[]; m.lista.forEach(c=>{ if(o.ap.length>=6) return; ['dia','churrasco'].forEach(l=>{ const s2=P.sgPronta(c,'pronta:'+l+':apresentar'); if(!s2||!s2.mensagem||s2.semTema) return; const p=A.rdProdutos(c,s2,'apresentar')[0]; if(!p) return; const b2=A.agBriefDe(c,s2,l,'apresentar'), n=b2.produtos[0].nome, ar=b2.produtos[0].artigo==='a'?'a nossa ':'o nosso ';
+          const bom=A.rdMontar(c,s2,l,'apresentar','Já provou '+ar+n+'?'+(b2.precoObrig?' Está por [preço].':''),true), ruim=A.rdMontar(c,s2,l,'apresentar','Vai querer provar '+ar+n+(b2.precoObrig?', que está por [preço]':'')+'?',true), dica=A.rdMontar(c,s2,l,'apresentar','Uma dica de quem atende: '+ar+n+(b2.precoObrig?' está por [preço].':'.')+' Já provou?',true);
+          o.ap.push([b2.abordagem,bom.ok?'OK':bom.motivo,ruim.ok?'PASSOU':ruim.motivo,dica.ok?'PASSOU':dica.motivo,A.agSecund(p.produto)]); }); });
+    }catch(e){ o.erros.push(String(e&&e.stack||e)); } return o; });
+  ok(r.a1&&r.a1.ok&&r.a1.its[0][0]==='patinho moído'&&r.a1.its[0][1]==='PATINHO MOIDO ANGUS'&&r.a1.its[0][2]===72.9,'patinho em peça de antes de novembro = patinho moído, com o preço do moído '+JSON.stringify(r.a1));
+  ok(r.a2&&r.a2.ok&&r.a2.its[0][0]==='patinho em peça'&&r.a2.its[0][2]===69.9,'patinho em peça de novembro em diante continua peça '+JSON.stringify(r.a2));
+  ok(r.a3&&r.a3.ok&&r.a3.its[0][0]==='alcatra'&&r.a3.its[0][2]===null,'alcatra em peça antiga = "alcatra", sem preço '+JSON.stringify(r.a3));
+  ok(r.a4&&!r.a4.ok&&/carne principal/.test(r.a4.mot),'só linguiça: fica fora '+JSON.stringify(r.a4));
+  ok(r.a5&&r.a5.ok&&r.a5.its[0][0]==='picanha Estância'&&r.a5.its.length>=2,'picanha (com a marca) primeiro, linguiça junto '+JSON.stringify(r.a5));
+  ok(r.a6&&!r.a6.ok&&/dia a dia e hambúrguer/.test(r.a6.mot),'trazer de volta não vale para churrasco '+JSON.stringify(r.a6));
+  ok(r.un&&r.un[0]==='o pacote'&&r.un[1]==='a unidade','linguiça por pacote '+JSON.stringify(r.un)); ok(r.sec&&r.sec.join()==='true,true,true,false,false','secundários: linguiça, coxinha, coração '+r.sec);
+  ok(r.nat&&r.nat.join('|')==='picanha Estância|picanha Pull Grill|sobrecoxa desossada temperada','nomes '+r.nat);
+  ok(r.b1&&/^(aconteceu|lembramos|porque)$/.test(r.b1.ab)&&r.b1.obj==='voltar'&&r.b1.p[0].nome==='patinho moído','ficha de trazer de volta '+JSON.stringify(r.b1));
+  ok(r.v&&/^OK /.test(r.v[0]),'trazer de volta de verdade passa no redator novo: '+(r.v||[])[0]); ok(r.v&&r.v[1]!=='PASSOU','no redator antigo a trava do sumiço continua: '+(r.v||[])[1]); ok(r.v&&r.v[2]!=='PASSOU','"você sumiu" é recusado: '+(r.v||[])[2]); ok(r.v&&r.v[3]!=='PASSOU','nome antigo (em peça) para quem levava moído é recusado: '+(r.v||[])[3]);
+  ok(r.ap&&r.ap.length>0&&r.ap.every(x=>x[0]==='provou'&&x[1]==='OK'&&x[2]!=='PASSOU'&&x[3]!=='PASSOU'&&!x[4]),'apresentar: "Já provou…" passa; "vai querer provar" e "dica" são recusados; entrada nunca é linguiça/coxinha/coração '+JSON.stringify((r.ap||[]).slice(0,3)));
+  const app=fs.readFileSync(path.join(__dirname,'../../cesta-teste/index.html'),'utf8'); ok((app.match(/function agCfg\(/g)||[]).length===1&&(app.match(/var AG=/g)||[]).length===1,'o bloco novo não redefine o agente do dia (AG, agCfg)');
+  ok(!r.erros.length,'sem erro '+JSON.stringify(r.erros.slice(0,2))); ok(!errs.length,'sem erro na página '+JSON.stringify(errs.slice(0,3)));
+  console.log('\nRETORNO DAS 52: '+OK+' ok, '+FALHA.length+' falha(s)'); await br.close(); process.exit(FALHA.length?1:0); })();

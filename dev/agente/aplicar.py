@@ -5,6 +5,9 @@ import sys,re,os
 f=sys.argv[1]; d=os.path.dirname(os.path.abspath(__file__))+'/'
 s=open(f,encoding='utf-8').read(); js=open(d+'pt.js',encoding='utf-8').read().rstrip()+'\n'+open(d+'ag.js',encoding='utf-8').read().rstrip()+'\n'
 M0='/* >>> PORTEIRO (bloco) */\n'; M1='/* <<< PORTEIRO */\n'
+def mig(a,b):
+    global s
+    if a in s: s=s.replace(a,b)
 def um(a,b):
     global s
     if b in s: return
@@ -55,7 +58,7 @@ um("function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:fals
 um("var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel});",
    "var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia',vars:v2?agSaud(c):null}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;")
 um("var oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), sel=[], mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); if(mot) return no(mot);",
-   "var oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), sel=[], mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); if(mot) return no(mot); if(v2){ var mX=agExtra(corpo,c,sg,linha,obj,sel,agM); if(mX) return no(mX); } /* regras só do redator novo */")
+   "var oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), sel=[], mot=''; AGN.vt=!!v2&&obj==='voltar'; try{ mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); }finally{ AGN.vt=false; } if(mot) return no(mot); if(v2){ var mX=agExtra(corpo,c,sg,linha,obj,sel,agM); if(mX) return no(mX); } /* regras só do redator novo */")
 um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj,e):(sg.abordagem||''),nVersoes:0,versao:0});")
 um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')","apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')")
 # revisão da etapa 2: marcas só em texto do redator novo; reprovado pode ser pedido de novo 1 vez; salvar as Regras não apaga config/redator.v2
@@ -75,6 +78,20 @@ um("'ALCATRA PECA':'alcatra'","'ALCATRA PECA':'alcatra em peça'")
 um("var n=rgNorm(q.nome), L=linhaDe(q.chave,q.nome); if(/CARVAO/.test(n)) return '';","var n=rgNorm(q.nome), L=linhaDe(q.chave,q.nome); if(/CARVAO/.test(n)) return ''; if(hbRotina(q.nome)) return 'hamb';")
 # churrasco não tem "repor": o cartão chama Convite para o churrasco
 um("l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':","l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':l==='churrasco'&&o==='repor'?'Churrasco · Convite para o churrasco':")
+# ---------- retorno do Marcelo sobre as 52 (17/12, 14h47) ----------
+# patinho/alcatra "em peça" de antes de novembro: o nome (e o preço) do que o cliente levava de verdade
+um("visC[k]=1; lista.push(clItem(e.chave,false)); };","visC[k]=1; lista.push(agTroca(c,e,clItem(e.chave,false),loja)); };")
+# linguiça, coxinha e coração só junto de carne principal (a carne vem primeiro; sem carne principal livre, o cliente fica fora); trazer de volta só dia a dia e hambúrguer
+um("  R.habituais=hab; R.acomp=aco;\n","  hab=agPrincPrimeiro(hab); if((obj==='repor'||obj==='voltar')&&hab.length&&agSecund(hab[0].produto)) return fim('linguiça, coxinha e coração só junto de uma carne principal'); if(obj==='voltar'&&linha==='churrasco') return fim('trazer de volta é só para dia a dia e hambúrguer');\n  R.habituais=hab; R.acomp=aco;\n")
+um("if(ja[k]||visC[k]||visN[k]) continue; var t=travaCorte(c,p.produto,{promo:promo,est:est}); if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }","if(ja[k]||visC[k]||visN[k]||agSecund(p.produto)) continue; var t=travaCorte(c,p.produto,{promo:promo,est:est}); if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }")
+# trazer de volta do redator novo pergunta pela ausência (regra nova do Marcelo): a trava do "sumiço" não vale para ele
+um("if(obj==='repor'||obj==='voltar'||obj==='convite'){ var msu=RD_SUMICO.exec(N);","if(!AGN.vt&&(obj==='repor'||obj==='voltar'||obj==='convite')){ var msu=RD_SUMICO.exec(N);")
+mig("sel=[], mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); if(mot) return no(mot); if(v2){","sel=[], mot=''; AGN.vt=!!v2&&obj==='voltar'; try{ mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); }finally{ AGN.vt=false; } if(mot) return no(mot); if(v2){")
+# nomes: a picanha com a marca (o preço é de cada uma) e a sobrecoxa como a loja chama
+um("'PICANHA ESTANCIA LEVE':'picanha','PICANHA ESTANCIA PESADA':'picanha'","'PICANHA ESTANCIA LEVE':'picanha Estância','PICANHA ESTANCIA PESADA':'picanha Estância'")
+um("'PICANHA PULL GRILL':'picanha','PICANHA RANCH NOVILHA':'picanha'","'PICANHA PULL GRILL':'picanha Pull Grill','PICANHA RANCH NOVILHA':'picanha Ranch Novilha'")
+um("'PICANHA ARGENTINA ANGUS':'picanha argentina'","'PICANHA ARGENTINA ANGUS':'picanha argentina Angus'")
+um("'SOBRECOXA TEMPERADA':'sobrecoxa temperada'","'SOBRECOXA TEMPERADA':'sobrecoxa desossada temperada'")
 if len(sys.argv)>2:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))
