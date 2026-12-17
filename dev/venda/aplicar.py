@@ -37,6 +37,7 @@ um("Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar()])","Promise.all([
 # painel
 um("  return cab+pnAtencao(R)+kp+","  return cab+pnAtencao(R)+pdPainelBloco()+kp+")
 um("forEach(function(x){ it.push(pnRcItem(x)); });","forEach(function(x){ it.push(pnRcItem(x)); }); pdAtencaoItens().forEach(function(x){ it.push(x); });")
+um("  if(/\\b(QUANTO|VALOR|PRECO|QTO|TA SAINDO|ESTA SAINDO)\\b/.test(n)) return 'Vou confirmar o valor'","  if(/\\b(QUANTO|VALOR|PRECO|QTO|TA SAINDO|ESTA SAINDO)\\b/.test(n)&&!/PEDIDO|TOTAL|TEMPO|ENTREGA|FRETE|DEMORA/.test(n)){ var pdRp=pdRespPreco(cs,t.loja||c.loja,nome); if(pdRp) return pdRp; }\n  if(/\\b(QUANTO|VALOR|PRECO|QTO|TA SAINDO|ESTA SAINDO)\\b/.test(n)) return 'Vou confirmar o valor'")
 um("var CFG_SYNC={filaPausa:1,","var CFG_SYNC={metaVenda:1,filaPausa:1,")
 import re as _re
 s,_n=_re.subn(r"VERSAO_CESTA='5\.2[23]\.\d+'","VERSAO_CESTA='5.23.0'",s)
