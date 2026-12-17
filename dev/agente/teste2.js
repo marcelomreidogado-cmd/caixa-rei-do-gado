@@ -25,7 +25,7 @@ const SCRIPT=/script\.google\.com\/macros/;
   ok(g.itens.every(x=>x.red==='ia'&&x.ok),'desligado: texto da IA antiga aplicado como antes ('+JSON.stringify(g.itens.filter(x=>x.red!=='ia'||!x.ok).map(x=>[x.nome,x.red,x.bar,x.mot,x.cache])).slice(0,500)+')');
   // 2. ligado na Coronel
   chamadas.length=0; await prep(true); g=await gerar(40); c0=chamadas.filter(x=>x.acao!=='status'); const fs0=[].concat(...c0.map(x=>x.itens));
-  ok(c0.length&&c0.every(x=>x.acao==='redigir2'),'ligado: ação redigir2'); ok(fs0.every(f=>f.v===2&&f.abordagemTxt&&f.comeco&&f.perfil),'ficha nova com abordagem, começo e perfil ('+JSON.stringify(fs0[0]).slice(0,300)+')');
+  ok(c0.length&&c0.every(x=>x.acao==='redigir2'),'ligado: ação redigir2'); ok(fs0.every(f=>f.v===2&&f.abordagemTxt&&f.comeco&&f.fecho&&f.perfil),'ficha nova com abordagem, começo e perfil ('+JSON.stringify(fs0[0]).slice(0,300)+')');
   ok(!/R\$|\d{2}[.,]\d{2}/.test(JSON.stringify(fs0)),'nenhum valor em reais vai para a IA'); ok(fs0.some(f=>f.produtos[0]&&f.produtos[0].marcaPreco==='[preço]'),'produto com preço confiável leva a marca [preço]');
   const comP=g.itens.filter(x=>x.preco), ia=g.itens.filter(x=>x.red==='ia');
   ok(ia.length===g.itens.length&&g.itens.every(x=>x.ok),'ligado: '+ia.length+' de '+g.itens.length+' escritas pela IA e liberadas pela porta ('+g.itens.filter(x=>!x.ok||x.red!=='ia').slice(0,2).map(x=>x.bar+' '+x.mot+' | '+x.cache).join(' || ')+')');

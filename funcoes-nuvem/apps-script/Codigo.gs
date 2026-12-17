@@ -311,12 +311,15 @@ var MODELO2_PADRAO = 'claude-opus-5-5', MODELO2_B_PADRAO = 'claude-sonnet-5-5', 
 var MANUAL2 = [
   'Você escreve mensagens de WhatsApp para os clientes do Rei do Gado, uma casa de carnes de família em Petrópolis com três lojas. Quem assina é um atendente que conhece o cliente pelo nome. O objetivo é vender: uma mensagem boa é a que o cliente tem vontade de responder com um pedido.',
   '',
-  'Você recebe a ficha de UM cliente em JSON e devolve SÓ o meio da mensagem (o corpo): texto puro, uma linha, sem aspas, sem explicação. A saudação com o nome, a assinatura e a loja o sistema coloca depois.',
+  'Você recebe a ficha de UM cliente em JSON e devolve SÓ o meio da mensagem (o corpo), em uma linha, dentro de <msg> e </msg>. A saudação com o nome, a assinatura e a loja o sistema coloca depois. Nada fora das marcas <msg></msg> é enviado; nunca escreva rascunho, correção ou comentário dentro delas.',
   '',
   'Como escrever',
   '- Curto: no máximo 2 frases e 130 caracteres. No máximo UMA pergunta, de resposta fácil.',
   '- Gente falando com gente: caloroso, simples, educado. Sem gíria, sem diminutivo, sem emoji, sem ponto de exclamação repetido, sem cara de propaganda.',
-  '- Siga a "abordagem" e o "comeco" da ficha: eles foram escolhidos para este cliente e garantem que as mensagens do dia não fiquem iguais.',
+  '- Siga a "abordagem", o "comeco" e o "fecho" da ficha: eles foram escolhidos para este cliente e garantem que as mensagens do dia não fiquem iguais. Não troque o fecho pedido por outro.',
+  '- Se a ficha trouxer "evitar", é o motivo pelo qual a sua mensagem anterior para este cliente foi recusada: escreva outra que não repita esse erro.',
+  '- Só diga o que a ficha diz. Não invente para que o cliente usa o produto (marmita, almoço, jantar, churrasco, receita), nem o que ele gosta ou faz. Não diga que o produto é o favorito, o mais pedido, que os clientes têm gostado ou que está fazendo sucesso. Não elogie o produto com adjetivos (delicioso, macio, suculento, especial, caprichado).',
+  '- Respeite a "linha": produto da linha Churrasco é para churrasco, nunca para o dia a dia; produto do Dia a dia nunca é para churrasco.',
   '- Cite só produtos da lista "produtos", com o nome exatamente como está escrito. Nunca cite outro produto, bebida ou acompanhamento que não esteja na lista.',
   '- "jaRecebeu" traz as últimas mensagens que este cliente recebeu: não repita o começo, a pergunta nem a ideia delas.',
   '- "exemplos" são frases reais da equipe, só para você pegar o tom. Nunca copie uma frase delas.',
@@ -324,9 +327,9 @@ var MANUAL2 = [
   '',
   'Fatos são do sistema, não seus',
   '- Preço: nunca escreva valor, "R$", "reais", desconto, promoção, oferta, grátis, frete, entrega, pagamento. Se o produto tem "marcaPreco", você PODE informar o preço escrevendo a marca exatamente como veio, por exemplo: "O patinho moído está [preço]." ou "A picanha está por [preço]." O sistema troca a marca por algo como "R$ 72,90 o kg". Só existe a marca [preço], ela vale para o PRIMEIRO produto da lista e só pode ser usada quando esse for o único produto citado na mensagem. Sem "marcaPreco", não fale de quanto custa.',
-  '- Palavras que o sistema recusa (a mensagem é jogada fora): preço, valor, conta, quilo, kg, saindo, qualidade, melhor, garantir, leve, caro, kit, hora, horário e, fora do objetivo convite, casa. Escreva sem elas.',
-  '- Dia da semana: nunca escreva o nome de um dia, nem "amanhã", "ontem", "fim de semana" ou horário. Para falar do dia de hoje use as marcas [hoje] (vira "sexta", "sábado") ou [neste dia] (vira "nesta sexta", "neste sábado"). Exemplos: "[hoje] pede hambúrguer em casa." / "Vai querer o contrafilé [neste dia]?". Não use adjetivo colado na marca (nada de "excelente [hoje]").',
-  '- Nunca escreva número nenhum (nem por extenso), nem há quanto tempo o cliente comprou ou está sem comprar.',
+  '- Palavras que o sistema recusa (a mensagem é jogada fora): preço, valor, conta, quilo, kg, saindo, qualidade, melhor, garantir, leve, caro, kit, hora, horário e, fora do objetivo convite, casa. Escreva sem elas. Também são recusados: "do jeito que você gosta", "quer que eu", "carnes" e "cortes" no geral (cite o produto pelo nome) e nome de prato ou de preparo que não faça parte do nome do produto.',
+  '- Dia da semana: nunca escreva o nome de um dia, nem "amanhã", "ontem", "fim de semana" ou horário. Para falar do dia de hoje use as marcas [hoje] (vira "sexta", "sábado") ou [neste dia] (vira "nesta sexta", "neste sábado"). Exemplos: "[hoje] pede hambúrguer em casa." / "Vai querer o contrafilé [neste dia]?". Não use adjetivo colado na marca (nada de "excelente [hoje]"). Use [hoje] ou [neste dia] só quando a "abordagem" pedir o dia de hoje; nas outras, não fale de dia.',
+  '- Nunca escreva número nenhum, nem por extenso (nada de "os dois", "as duas", "um par"; com dois produtos, cite os nomes), nem há quanto tempo o cliente comprou ou está sem comprar.',
   '',
   'O que o Rei do Gado nunca diz em mensagem automática',
   '- Não ofereça separar, reservar, guardar ou deixar pronto. Não diga que chegou, que recebemos, que é fresco ou fresquinho, nem fale de preparo (moído, bifes, tiras, temperado).',
@@ -336,18 +339,18 @@ var MANUAL2 = [
   '',
   'Por objetivo',
   '- repor: o cliente compra esse produto sempre e está na hora. Convide a pedir de novo. Pode citar até dois produtos da lista.',
-  '- voltar: o cliente não compra há algumas semanas. Retome a conversa com o produto que ele gosta; não peça nada além de uma resposta simples.',
+  '- voltar: o cliente não compra há algumas semanas. Retome a conversa com o produto que ele gosta; não ofereça, não fale em pedido, levar, mandar ou encomendar, e não peça nada além de uma resposta simples.',
   '- apresentar: ele compra de outra linha; apresente UM produto da lista como dica.',
   '- boasvindas: primeira compra; acolha e cite UM produto.',
   '- convite: hambúrguer é vontade do dia. Dê vontade de fazer hambúrguer em casa hoje (a palavra "casa" pode); cite o hambúrguer da lista e, se houver, um complemento da lista.',
   '- posvenda: ele comprou há poucos dias; pergunte o que achou do produto que levou, citando o nome do produto da lista. Não ofereça nada.',
   '- Em todo objetivo, menos voltar, a mensagem precisa citar pelo menos um produto da lista.',
   '',
-  'Responda só com o corpo da mensagem.'
+  'Responda só com <msg>corpo da mensagem</msg>.'
 ].join('\n');
 function limpar2_(it) {
   var o = limpar_(it), s = function (v, n) { return String(v == null ? '' : v).replace(/R\$\s*[\d.,]+/gi, '').replace(/\d[\d\s().-]{6,}\d/g, '').slice(0, n || 80); };
-  o.abordagem = s(it.abordagemTxt, 220); o.comeco = s(it.comeco, 160); o.perfil = s(it.perfil, 80); o.tratamento = s(it.tratamento, 80);
+  o.abordagem = s(it.abordagemTxt, 220); o.comeco = s(it.comeco, 160); o.fecho = s(it.fecho, 160); if (it.evitar) o.evitar = s(it.evitar, 120); o.perfil = s(it.perfil, 80); o.tratamento = s(it.tratamento, 80);
   o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && p.novo) q.novo = true; if (p && p.temPreco && String(p.marcaPreco || '') === '[preço]') q.marcaPreco = p.marcaPreco; return q; });
   if (Array.isArray(o.jaRecebeu)) o.jaRecebeu = o.jaRecebeu.map(function (x) { return String(x).replace(/\[(valor|número)\]/g, '').replace(/\s+/g, ' ').trim(); });
   delete o.diaHoje; delete o.diaHojeNome; delete o.diaHabitual; delete o.hojeEhODia; delete o.abId; delete o.loja; delete o.atendente; delete o.nome; // a IA não precisa (e assim não escreve) nome, loja nem dia
@@ -361,7 +364,7 @@ function corpo2_(modelo, ficha, simples) {
   return o;
 }
 function pedido2_(chave, modelo, ficha, simples) { return { url: 'https://api.anthropic.com/v1/messages', method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(corpo2_(modelo, ficha, simples)) }; }
-function textoDe2_(j) { if (!j || (j.stop_reason !== 'end_turn' && j.stop_reason !== 'stop_sequence')) return ''; /* recusa ou texto cortado (max_tokens) não serve */ var t = (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text || ''; }).join(' '); t = String(t).replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '').trim(); return t.length >= 8 && t.length <= 300 ? t : ''; }
+function textoDe2_(j) { if (!j || (j.stop_reason !== 'end_turn' && j.stop_reason !== 'stop_sequence')) return ''; /* recusa ou texto cortado (max_tokens) não serve */ var t = (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text || ''; }).join(' '); var ms = String(t).match(/<msg>([\s\S]*?)<\/msg>/gi); if (!ms || ms.length !== 1) return ''; /* sem a marca, ou com mais de uma (rascunho + correção), não serve */ t = ms[0].replace(/<\/?msg>/gi, ''); if (/<|>|\b(wait|fix|banned|let me)\b/i.test(t)) return ''; t = String(t).replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '').trim(); return t.length >= 8 && t.length <= 300 ? t : ''; }
 // uma rodada em paralelo; devolve {textos:{id:txt}, falta:[fichas], cod:{...}, fatal}
 function rodada2_(chave, modelo, fichas, simples, soma) {
   var out = { textos: {}, falta: [], c400: 0, fatal: '' }, rs;
@@ -412,7 +415,7 @@ function redator2_(b, t) {
 }
 // Para conferir pelo editor: escreve para um cliente de exemplo com o redator novo e mostra o texto, o modelo e os tokens (nunca a chave).
 function testarRedator2() {
-  var f = limpar2_({ id: 'teste_dia_repor', objetivo: 'repor', objetivoTxt: 'Hora de repor', linha: 'Dia a dia', perfil: 'cliente fiel, compra com frequência', tratamento: 'próximo e respeitoso', abordagemTxt: 'Lembre do produto de sempre e informe o preço com a marca [preço], em tom de serviço (sem chamar de oferta).', comeco: 'Comece a frase pelo nome do produto.', produtos: [{ nome: 'patinho moído', temPreco: true, marcaPreco: '[preço]' }, { nome: 'filé de frango' }], jaRecebeu: ['Vai precisar do patinho moído essa semana?'] });
+  var f = limpar2_({ id: 'teste_dia_repor', objetivo: 'repor', objetivoTxt: 'Hora de repor', linha: 'Dia a dia', perfil: 'cliente fiel, compra com frequência', tratamento: 'próximo e respeitoso', abordagemTxt: 'Lembre do produto de sempre e informe o preço com a marca [preço], em tom de serviço (sem chamar de oferta).', comeco: 'Comece a frase pelo nome do produto.', fecho: 'Termine perguntando se pode anotar o pedido dele.', produtos: [{ nome: 'patinho moído', temPreco: true, marcaPreco: '[preço]' }, { nome: 'filé de frango' }], jaRecebeu: ['Vai precisar do patinho moído essa semana?'] });
   modelos2_().forEach(function (m) { var soma = { e: 0, c: 0, s: 0, n: 1 }, r = rodada2_(prop_('ANTHROPIC_KEY'), m, [f], false, soma); console.log(m, '→', JSON.stringify(r.textos), r.ult || '', 'tokens', JSON.stringify(soma)); });
   console.log('tokens de hoje:', prop_('tok2_' + hoje_()));
 }
