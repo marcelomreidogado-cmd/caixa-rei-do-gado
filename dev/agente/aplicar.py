@@ -59,6 +59,15 @@ um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,
 # revisão da etapa 2: marcas só em texto do redator novo; reprovado pode ser pedido de novo 1 vez; salvar as Regras não apaga config/redator.v2
 um("var m=rdMontar(c,sg,linha,obj,e.t), out;","var m=rdMontar(c,sg,linha,obj,e.t,e.v===2), out; if(!m.ok&&e.v===2){ agReprovado(k,e,m.motivo); return Object.assign({},sg,{redator:'fixo',redBarrado:m.motivo}); }")
 um("return {ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; }","var rdF={ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; if(ant.v2&&typeof ant.v2==='object') rdF.v2=ant.v2; return rdF; }")
+# ---------- ajustes do Marcelo em 17/12 ----------
+# "o copalombo" (COPA sozinho continua feminino)
+um("|BISTECA|COPA|PALETA|","|BISTECA|COPA(?!LOMBO)|PALETA|")
+# produto de entrada varia por cliente e por semana (antes era sempre o 1º do ranking: sobrecoxa temperada em quase todas)
+um("if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }\n  R.novidade=ent[0]||null;",
+   "if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }\n  if((obj==='apresentar'||obj==='boasvindas')&&ent.length>1){ var entG=hashN('ent|'+c.chave+'|'+agSemana())%ent.length; ent=ent.slice(entG).concat(ent.slice(0,entG)); } ent=ent.slice(0,nMaxE); /* 17/12: gira entre os 5 primeiros */\n  R.novidade=ent[0]||null;")
+um("ent=[], visN={}, nMax=obj==='apresentar'?3:1;","ent=[], visN={}, nMaxE=obj==='apresentar'?3:1, nMax=(obj==='apresentar'||obj==='boasvindas')?5:nMaxE;")
+# churrasco não tem "repor": o cartão chama Convite para o churrasco
+um("l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':","l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':l==='churrasco'&&o==='repor'?'Churrasco · Convite para o churrasco':")
 if len(sys.argv)>2:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))

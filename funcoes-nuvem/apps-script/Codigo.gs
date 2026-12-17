@@ -307,7 +307,7 @@ function redator_(b) {
 // MARCAS no lugar de preço e de dia da semana; a Cesta troca as marcas pelo valor real e o porteiro confere na entrada e na saída da fila.
 // Não existe mais a 2ª chamada de "revisão da IA" com poder de veto: quem barra é código, na Cesta. O redator antigo (ação redigir) continua igual.
 // ============================================================================================================
-var MODELO2_PADRAO = 'claude-haiku-5-5' /* Marcelo 17/12: modelo barato, os fatos são do sistema */, MODELO2_B_PADRAO = 'claude-sonnet-5-5', ESFORCO2_PADRAO = 'low', MAX2_POR_CHAMADA = 12;
+var MODELO2_PADRAO = 'claude-haiku-5-5' /* Marcelo 17/12: modelo barato; os fatos são do sistema */, MODELO2_B_PADRAO = 'claude-sonnet-5-5', ESFORCO2_PADRAO = 'low', MAX2_POR_CHAMADA = 12;
 var MANUAL2 = [
   'Você escreve mensagens de WhatsApp para os clientes do Rei do Gado, uma casa de carnes de família em Petrópolis com três lojas. Quem assina é um atendente que conhece o cliente pelo nome. O objetivo é vender: uma mensagem boa é a que o cliente tem vontade de responder com um pedido.',
   '',
@@ -319,11 +319,11 @@ var MANUAL2 = [
   '- Siga a "abordagem", o "comeco" e o "fecho" da ficha: eles foram escolhidos para este cliente e garantem que as mensagens do dia não fiquem iguais. Não troque o fecho pedido por outro.',
   '- Se a ficha trouxer "evitar", é o motivo pelo qual a sua mensagem anterior para este cliente foi recusada: escreva outra que não repita esse erro.',
   '- Só diga o que a ficha diz. Não invente para que o cliente usa o produto (marmita, almoço, jantar, churrasco, receita), nem o que ele gosta ou faz. Não diga que o produto é o favorito, o mais pedido, que os clientes têm gostado ou que está fazendo sucesso. Não elogie o produto com adjetivos (delicioso, macio, suculento, especial, caprichado).',
-  '- Toda mensagem é de venda: produto, preço quando houver e uma chamada simples para o cliente responder. Nada de frase só de carinho ("com todo o carinho", "estamos aqui para você", "vai ser bom atender você", "desejo uma ótima semana", "só para você ficar sabendo").',
-  '- Se a ficha trouxer "precoObrig": true, a mensagem TEM de informar o preço com a marca [preço].',
-  '- Fale simples e ao pé da letra, como um atendente falaria no balcão da loja. Nada de frase poética ou de efeito: o produto não "lembra" o cliente, não "pede", não "segue firme", não "ganha espaço", não "volta para a sua semana"; "lembrar deles é lembrar de você" e parecidas são proibidas. Não fale da última compra do cliente ("desde o último...").',
-  '- "Semana" só com produto da linha Dia a dia e nunca junto com [hoje] ou [neste dia] na mesma mensagem. Com Churrasco e Hambúrguer não escreva "semana".',
   '- Respeite a "linha": produto da linha Churrasco é para churrasco, nunca para o dia a dia; produto do Dia a dia nunca é para churrasco.',
+  '- Cada produto traz "artigo" (o ou a): use sempre esse gênero ("o copalombo", "do copalombo"), nunca o outro.',
+  '- Toda mensagem é de venda: produto, preço quando houver e uma chamada simples para o cliente responder. Nada de frase só de carinho ("com todo o carinho", "estamos aqui para você", "vai ser bom atender você", "desejo uma ótima semana", "só para você ficar sabendo"). O produto não "lembra" o cliente, não "pede", não "segue firme", não "ganha espaço".',
+  '- Se a ficha trouxer "precoObrig": true, a mensagem TEM de informar o preço com a marca [preço].',
+  '- Frase simples, de balcão de açougue. Nada de frase de efeito ou poética ("lembrar deles é lembrar de você"), nada de "para a sua semana" e nada de "desde o último" ou "desde a última".',
   '- Cite só produtos da lista "produtos", com o nome exatamente como está escrito. Nunca cite outro produto, bebida ou acompanhamento que não esteja na lista.',
   '- "jaRecebeu" traz as últimas mensagens que este cliente recebeu: não repita o começo, a pergunta nem a ideia delas.',
   '- "exemplos" são frases reais da equipe, só para você pegar o tom. Nunca copie uma frase delas.',
@@ -344,9 +344,9 @@ var MANUAL2 = [
   'Por objetivo',
   '- repor: o cliente compra esse produto sempre e está na hora. Convide a pedir de novo. Pode citar até dois produtos da lista.',
   '- voltar: o cliente não compra há algumas semanas. Convide a comprar de novo o produto da lista, de forma direta, e termine como o "fecho" pede. Não pergunte como ele está nem deseje boa semana. Não use as palavras pedido, levar, mandar, encomendar, esperando, aguardando.',
-  '- churrasco: convide para o churrasco com o produto da lista. Nunca fale em repor, em semana nem em dia a dia.',
   '- apresentar: ele compra de outra linha; apresente UM produto da lista como dica.',
   '- boasvindas: primeira compra; acolha e cite UM produto.',
+  '- churrasco: convite para o churrasco. O cliente costuma levar esse produto para churrasco: convide ao churrasco citando o produto (a palavra "churrasco" pode). Não é repor: nunca diga semana, de sempre, repor, acabando nem dia a dia. Pode citar até dois produtos da lista.',
   '- convite: hambúrguer é vontade do dia. Dê vontade de fazer hambúrguer em casa hoje (a palavra "casa" pode); cite o hambúrguer da lista e, se houver, um complemento da lista.',
   '- posvenda: ele comprou há poucos dias; pergunte o que achou do produto que levou, citando o nome do produto da lista. Não ofereça nada.',
   '- Em todo objetivo a mensagem precisa citar pelo menos um produto da lista e terminar chamando o cliente para comprar ou responder.',
@@ -356,7 +356,7 @@ var MANUAL2 = [
 function limpar2_(it) {
   var o = limpar_(it), s = function (v, n) { return String(v == null ? '' : v).replace(/R\$\s*[\d.,]+/gi, '').replace(/\d[\d\s().-]{6,}\d/g, '').slice(0, n || 80); };
   o.abordagem = s(it.abordagemTxt, 220); o.comeco = s(it.comeco, 160); o.fecho = s(it.fecho, 160); if (it.evitar) o.evitar = s(it.evitar, 120); if (it.precoObrig) o.precoObrig = true; o.perfil = s(it.perfil, 80); o.tratamento = s(it.tratamento, 80);
-  o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && p.novo) q.novo = true; if (p && p.temPreco && String(p.marcaPreco || '') === '[preço]') q.marcaPreco = p.marcaPreco; return q; });
+  o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && (p.artigo === 'o' || p.artigo === 'a')) q.artigo = p.artigo; if (p && p.novo) q.novo = true; if (p && p.temPreco && String(p.marcaPreco || '') === '[preço]') q.marcaPreco = p.marcaPreco; return q; });
   if (Array.isArray(o.jaRecebeu)) o.jaRecebeu = o.jaRecebeu.map(function (x) { return String(x).replace(/\[(valor|número)\]/g, '').replace(/\s+/g, ' ').trim(); });
   delete o.diaHoje; delete o.diaHojeNome; delete o.diaHabitual; delete o.hojeEhODia; delete o.abId; delete o.loja; delete o.atendente; delete o.nome; // a IA não precisa (e assim não escreve) nome, loja nem dia
   return o;
