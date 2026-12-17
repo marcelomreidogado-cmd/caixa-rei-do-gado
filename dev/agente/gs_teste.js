@@ -16,18 +16,18 @@ const ficha=(i,x)=>Object.assign({fecho:'Termine assim.',evitar:'número por ext
 // 1. tudo certo
 { const A=amb((r,i,p)=>A.resp(200,txt('O patinho moído está [preço]. Vai querer essa semana?'))); const j=A.run({acao:'redigir2',dia:'2026-12-17',raiz:'cesta_rei_do_gado',itens:[ficha(1),ficha(2),ficha(3)]});
   const p0=A.log.find(x=>x.all).all[0], f0=JSON.parse(p0.messages[0].content);
-  ok(j.ok&&j.v===2&&Object.keys(j.textos).length===3&&j.modelo==='claude-opus-5-5','3 clientes, 3 textos, Opus 5.5 ('+JSON.stringify(j).slice(0,200)+')');
-  ok(p0.model==='claude-opus-5-5'&&!p0.thinking&&p0.temperature===undefined&&p0.output_config&&p0.output_config.effort==='low'&&Array.isArray(p0.system)&&p0.system[0].cache_control,'chamada do Opus: sem thinking, sem temperature, esforço baixo, manual em cache');
+  ok(j.ok&&j.v===2&&Object.keys(j.textos).length===3&&j.modelo==='claude-haiku-5-5','3 clientes, 3 textos, Opus 5.5 ('+JSON.stringify(j).slice(0,200)+')');
+  ok(p0.model==='claude-haiku-5-5'&&p0.thinking&&p0.thinking.type==='disabled'&&p0.temperature===undefined&&p0.output_config&&p0.output_config.effort==='low'&&Array.isArray(p0.system)&&p0.system[0].cache_control,'chamada do Opus: sem thinking, sem temperature, esforço baixo, manual em cache');
   ok(A.log.find(x=>x.all).all.length===3&&p0.messages.length===1,'um cliente por chamada, em paralelo');
   ok(f0.nome===undefined&&f0.loja===undefined&&f0.atendente===undefined&&f0.diaHojeNome===undefined,'a ficha não leva nome, loja, atendente nem dia (a IA não tem como escrever errado)');
   ok(!/R\$|99999/.test(p0.messages[0].content)&&f0.produtos[0].marcaPreco==='[preço]'&&f0.produtos[1].marcaPreco===undefined,'ficha sem valor nem telefone; marca de preço só no formato certo ('+JSON.stringify(f0.produtos)+')');
-  ok(A.props['uso_2026-12-17']==='3'&&/claude-opus-5-5/.test(A.props['tok2_2026-12-17']),'limite do dia contado (3) e tokens somados para medir o custo ('+A.props['tok2_2026-12-17']+')');
+  ok(A.props['uso_2026-12-17']==='3'&&/claude-haiku-5-5/.test(A.props['tok2_2026-12-17']),'limite do dia contado (3) e tokens somados para medir o custo ('+A.props['tok2_2026-12-17']+')');
   const g=A.log.find(x=>x.u&&/redacao/.test(x.u)); ok(g&&/"v":2/.test(g.o.payload)&&/redacao\/2026-12-17/.test(g.u),'texto gravado em redacao/{dia} com v:2'); }
 // 2. 400 em tudo na 1ª rodada (campo opcional recusado) = repete sem os opcionais
 { const A=amb((r,i,p)=>r===0?A.resp(400,{error:{message:'output_config'}}):A.resp(200,txt('Vai querer o patinho moído essa semana?'))); const j=A.run({acao:'redigir2',dia:'2026-12-17',itens:[ficha(1),ficha(2)]}); const al=A.log.filter(x=>x.all);
-  ok(j.ok&&Object.keys(j.textos).length===2&&al.length===2&&!al[1].all[0].output_config&&typeof al[1].all[0].system==='string'&&al[1].all[0].model==='claude-opus-5-5','400 na 1ª rodada: 2ª rodada no mesmo modelo, sem campos opcionais'); }
+  ok(j.ok&&Object.keys(j.textos).length===2&&al.length===2&&!al[1].all[0].output_config&&typeof al[1].all[0].system==='string'&&al[1].all[0].model==='claude-haiku-5-5','400 na 1ª rodada: 2ª rodada no mesmo modelo, sem campos opcionais'); }
 // 3. principal fora (529 duas vezes) = Sonnet 5.5 de reserva, com o pensamento do jeito que ele aceita
-{ const A=amb((r,i,p)=>/opus/.test(p.model)?A.resp(529,{}):A.resp(200,txt('Vai querer o patinho moído essa semana?'))); const j=A.run({acao:'redigir2',dia:'2026-12-17',itens:[ficha(1),ficha(2)]}); const al=A.log.filter(x=>x.all), s=al[2]&&al[2].all[0];
+{ const A=amb((r,i,p)=>/haiku/.test(p.model)?A.resp(529,{}):A.resp(200,txt('Vai querer o patinho moído essa semana?'))); const j=A.run({acao:'redigir2',dia:'2026-12-17',itens:[ficha(1),ficha(2)]}); const al=A.log.filter(x=>x.all), s=al[2]&&al[2].all[0];
   ok(j.ok&&j.modelo==='claude-sonnet-5-5'&&al.length===3&&s.model==='claude-sonnet-5-5'&&s.thinking&&s.thinking.type==='between_tools','Opus fora do ar: Sonnet 5.5 escreve ('+JSON.stringify(j).slice(0,160)+')'); ok(!A.alertas.length,'sem alerta quando a reserva resolveu'); }
 // 4. um cliente sem texto (recusa) na 1ª rodada = só ele é pedido de novo
 { const A=amb((r,i,p)=>r===0&&i===1?A.resp(200,{content:[],stop_reason:'refusal'}):A.resp(200,txt('Vai querer o patinho moído essa semana?'))); const j=A.run({acao:'redigir2',dia:'2026-12-17',itens:[ficha(1),ficha(2),ficha(3)]}); const al=A.log.filter(x=>x.all);
