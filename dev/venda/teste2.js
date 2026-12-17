@@ -24,7 +24,7 @@ async function abrir(br,F,W,fixo,imp){ const ctx=await br.newContext({viewport:{
   await pg.reload(); await pg.waitForFunction(()=>window.__cesta&&window.__cesta.model&&window.__pd&&window.__pd.PD.ok,null,{timeout:60000}).catch(()=>{});
   return {ctx,pg,errs}; }
 const seedPedidos=(pg,n)=>pg.evaluate(async n=>{ const P=window.__pd, m=window.__cesta.model, hoje=new Date().toLocaleDateString('sv-SE'), add=k=>new Date(Date.parse(hoje+'T12:00:00Z')+k*864e5).toISOString().slice(0,10); const lj=['CORONEL','CORREAS','BINGEN']; let feitos=0;
-  for(let i=0;i<n;i++){ const c=m.lista[(i*13)%m.lista.length], l=lj.indexOf(c.loja)>=0?c.loja:lj[i%3], K=P.histK(c), dia=i%7===0?add(-1):i%3===0?add(1):i%11===0?hoje.slice(0,4)+'-12-31':hoje;
+  for(let i=0;i<n;i++){ const c=m.lista[(i*13)%m.lista.length], l=lj.indexOf(c.loja)>=0?c.loja:lj[i%3], K=P.histK(c), dia=i%7===0?add(-1):i%3===0?add(1):i%11===0?hoje.slice(0,4)+'-12-30':hoje;
     const p={n:1000+i,K:K,nome:c.nome,em:new Date(Date.now()-i*6e5).toISOString(),por:'teste',st:i%9===0?'entregue':i%8===0?'pronto':'aberto',dia:dia,hora:i%2?'10:00':'17:30',modo:i%2?'entrega':'retira',taxa:i%2?8.5:0,itens:[{nome:'PATINHO MOIDO ANGUS',qtd:'1 kg',preco:72.9,v:72.9},{nome:'PICANHA ANGUS',qtd:'1,2 kg',preco:159.9,v:191.88}],total:264.78+(i%2?8.5:0),obs:''};
     await P.pdSalvar(l,'t'+i.toString(36).padStart(5,'0'),p); feitos++; }
   for(let i=0;i<Math.floor(n/2);i++){ const c=m.lista[(i*17+5)%m.lista.length], l=lj.indexOf(c.loja)>=0?c.loja:lj[i%3]; P.OP.d[l]=P.OP.d[l]||{}; P.OP.d[l][P.histK(c)]={em:new Date(Date.now()-(i%40)*18e5).toISOString(),tipo:['pedido','preco','tem','entrega'][i%4],txt:'Quanto está o patinho?',st:'aberta',nome:c.nome}; }

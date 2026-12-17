@@ -240,8 +240,8 @@ function pdAtencaoItens(){ var it=[]; try{ var L=pnLoja(), ops=opAbertas().filte
 function pdMetaAbrir(){ var M=$('#modal'), C=$('#modal .modal-c'); C.innerHTML='<div class="modal-h"><div><h2>Meta de venda pelo WhatsApp</h2><div class="sub">Valor por dia, em reais, de cada loja</div></div><button class="x" id="fechar">✕</button></div><div class="pd-form">'+LOJAS_ENVIO.map(function(l){ return '<label>'+esc(tituloProd(l))+'<input class="pd-mt" data-l="'+l+'" inputmode="decimal" placeholder="0,00" value="'+esc(pdValTxt(pdMeta(l)))+'" maxlength="12"></label>'; }).join('')+'<div class="lojesc"><button class="btn" data-pdmetasalvar="1">Salvar</button></div></div>'; M.classList.add('on'); }
 
 /* ---------- aba Pedidos ---------- */
-var PD_VISTAS=[['hoje','Hoje'],['amanha','Amanhã'],['anonovo','Ano Novo'],['todos','Todos em aberto'],['feitos','Entregues']]; /* Marcelo 16/12: Natal não serve para o Rei do Gado; Ano Novo sim, com entrega */
-function pdFesta(){ var y=hoje().slice(0,4); return [y+'-12-26',y+'-12-31']; }
+var PD_VISTAS=[['hoje','Hoje'],['amanha','Amanhã'],['anonovo','Ano Novo'],['todos','Todos em aberto'],['feitos','Entregues']]; /* Marcelo 16/12: Natal não serve para o Rei do Gado; Ano Novo sim, com entrega; 17/12: nada em 31/12 e 01/01, a virada vai de 26 a 30 */
+function pdFesta(){ var y=hoje().slice(0,4); return [y+'-12-26',y+'-12-30']; }
 function pdNaVista(p,v){ var h=hoje(), ab=p.st==='aberto'||p.st==='pronto'; if(v==='hoje') return (ab&&p.dia<=h)||(p.st==='entregue'&&p.fim&&pdDiaLocal(p.fim.em)===h); if(v==='amanha') return ab&&p.dia===addDias(h,1);
   if(v==='anonovo'){ var f=pdFesta(); return p.st!=='cancelado'&&p.dia>=f[0]&&p.dia<=f[1]; } if(v==='todos') return ab; if(v==='feitos') return p.st==='entregue'&&p.dia>=addDias(h,-14); return false; }
 function pdPreparar(ps){ var g={}; ps.filter(function(p){ return p.st==='aberto'; }).forEach(function(p){ (p.itens||[]).forEach(function(it){ var k=rgNorm(it.p||''); if(!k) return; g[k]=g[k]||{p:it.p,q:[],n:0}; g[k].n++; if(it.q) g[k].q.push(it.q); }); });
