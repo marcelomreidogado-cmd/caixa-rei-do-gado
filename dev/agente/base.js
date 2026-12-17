@@ -6,6 +6,7 @@ function fakeFb(){ const db={}; const walk=(p,cr)=>{ let o=db; for(const k of p)
     const p=decodeURIComponent(u.pathname).replace(/\.json$/,'').split('/').filter(Boolean), m=rq.method(); let body=null; try{ body=JSON.parse(rq.postData()||'null'); }catch(e){}
     if(m==='PUT'&&rq.headers()['if-match']&&[...u.searchParams.keys()].some(k=>k!=='auth')) return route.fulfill({status:400,contentType:'application/json',body:'{"error":"if-match com parâmetro"}'});
     const pai=walk(p.slice(0,-1),m!=='GET'), k=p[p.length-1]; let out=null;
+    if(m==='PUT'&&rq.headers()['if-match']==='null_etag'&&pai[k]!=null) return route.fulfill({status:412,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"error":"existe"}'});
     if(m==='GET'){ let v=pai?pai[k]:undefined; const sa=u.searchParams.get('startAt'); if(v&&sa&&typeof v==='object'){ const s=JSON.parse(sa), r={}; Object.keys(v).forEach(x=>{ if(x>=s) r[x]=v[x]; }); v=r; } if(v&&u.searchParams.get('shallow')&&typeof v==='object'){ const r={}; Object.keys(v).forEach(x=>r[x]=true); v=r; } out=v===undefined?null:v; }
     else if(m==='PUT'){ if(body===null) delete pai[k]; else pai[k]=body; out=body; }
     else if(m==='PATCH'){ const t=walk(p,true); Object.keys(body||{}).forEach(x=>{ if(body[x]===null) delete t[x]; else if(x.includes('/')){ const q=x.split('/'); walk(p.concat(q.slice(0,-1)),true)[q[q.length-1]]=body[x]; } else t[x]=body[x]; }); out=body; }
