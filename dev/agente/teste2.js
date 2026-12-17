@@ -30,7 +30,7 @@ const SCRIPT=/script\.google\.com\/macros/;
   const comP=g.itens.filter(x=>x.preco), ia=g.itens.filter(x=>x.red==='ia');
   ok(ia.length===g.itens.length&&g.itens.every(x=>x.ok),'ligado: '+ia.length+' de '+g.itens.length+' escritas pela IA e liberadas pela porta ('+g.itens.filter(x=>!x.ok||x.red!=='ia').slice(0,2).map(x=>x.bar+' '+x.mot+' | '+x.cache).join(' || ')+')');
   ok(comP.length>=3&&comP.every(x=>x.msg.indexOf(x.preco)>=0||/^ag:(dupla|completo)\//.test(x.ab)),'o preço escrito é o do relatório, posto pelo sistema ('+(comP[0]||{}).msg+')'); ok(g.itens.every(x=>/nesta quarta/.test(x.msg)&&!/\[|ZZ/.test(x.msg)),'o dia da semana é o de hoje, posto pelo sistema; nenhuma marca sobra no texto');
-  ok(g.itens.every(x=>/^ag:[a-z]+\/[a-z]+$/.test(x.ab)),'abordagem gravada no envio para o aprendizado ('+g.itens[0].ab+')');
+  ok(g.itens.every(x=>/^ag:[a-z]+\/[a-z]+@[a-z]+$/.test(x.ab)),'abordagem gravada no envio para o aprendizado ('+g.itens[0].ab+')');
   const abs=new Set(fs0.map(f=>f.abordagem)), cms=new Set(fs0.map(f=>f.comeco)), maxAb=Math.max(...[...abs].map(a=>fs0.filter(f=>f.abordagem===a).length));
   ok(abs.size>=3&&cms.size>=4&&maxAb<=fs0.length*0.6,'variedade por construção: '+abs.size+' abordagens e '+cms.size+' começos em '+fs0.length+' clientes (a mais usada: '+maxAb+')');
   const det=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, c=P.S.model.lista.filter(x=>x.loja==='CORONEL')[3], sg=P.sgPronta(c,'pronta:dia:repor'); return [A.agAbId(c,sg,'dia','repor'),A.agAbId(c,sg,'dia','repor')]; }); ok(det[0]===det[1],'a abordagem do cliente é sempre a mesma na semana (não depende de sorte)');

@@ -92,6 +92,11 @@ um("'PICANHA ESTANCIA LEVE':'picanha','PICANHA ESTANCIA PESADA':'picanha'","'PIC
 um("'PICANHA PULL GRILL':'picanha','PICANHA RANCH NOVILHA':'picanha'","'PICANHA PULL GRILL':'picanha Pull Grill','PICANHA RANCH NOVILHA':'picanha Ranch Novilha'")
 um("'PICANHA ARGENTINA ANGUS':'picanha argentina'","'PICANHA ARGENTINA ANGUS':'picanha argentina Angus'")
 um("'SOBRECOXA TEMPERADA':'sobrecoxa temperada'","'SOBRECOXA TEMPERADA':'sobrecoxa desossada temperada'")
+# ---------- etapa 5: aprendizado por R$ + alertas só pela Coronel ----------
+um("S.cfg.agente=out.cfg; await salvarCfg('agente',out.cfg);","S.cfg.agente=out.cfg; await salvarCfg('agente',out.cfg); try{ await agnAprenderGravar(); }catch(eAp){ try{ console.warn('aprendizado por R$',eAp&&eAp.message); }catch(x){} }")
+um("return cab+pnAtencao(R)+pdPainelBloco()+kp+","return cab+pnAtencao(R)+pdPainelBloco()+agnPainelBloco()+kp+")
+um("var inst=null; ['CORONEL','CORREAS','BINGEN'].some(function(l){ var i=uazInst(l); if(i&&!travado(l)){ inst=i; return true; } return false; }); if(!inst) return; AL.rodando=true;","var inst=agnAlertaInst(); if(!inst) return; AL.rodando=true;")
+um("if(idade>24*3600e3){ try{ await fb('PATCH','alertas/'+ks[i],{st:'velho'}); }catch(e){} continue; }","if(idade>24*3600e3){ try{ await fb('PATCH','alertas/'+ks[i],{st:'velho'}); }catch(e){} continue; } if(inst.agnReserva&&idade<20*60e3) continue;")
 if len(sys.argv)>2:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))
