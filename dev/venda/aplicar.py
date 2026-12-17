@@ -38,4 +38,7 @@ um("Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar()])","Promise.all([
 um("  return cab+pnAtencao(R)+kp+","  return cab+pnAtencao(R)+pdPainelBloco()+kp+")
 um("forEach(function(x){ it.push(pnRcItem(x)); });","forEach(function(x){ it.push(pnRcItem(x)); }); pdAtencaoItens().forEach(function(x){ it.push(x); });")
 um("var CFG_SYNC={filaPausa:1,","var CFG_SYNC={metaVenda:1,filaPausa:1,")
+import re as _re
+s,_n=_re.subn(r"VERSAO_CESTA='5\.2[23]\.\d+'","VERSAO_CESTA='5.23.0'",s)
+assert _n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))

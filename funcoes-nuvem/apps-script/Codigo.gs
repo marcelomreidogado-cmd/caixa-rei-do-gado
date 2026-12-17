@@ -59,7 +59,14 @@ function doPost(e) {
     return resp_('erro');
   }
 }
-function doGet() { return resp_('Cesta Rei do Gado — leitura na nuvem ativa'); }
+function doGet(e) {
+  // v5.22.5: resumo da conferência diária para o Claude ler às 19h30 (só com a chave; sem dados de cliente)
+  var p = (e && e.parameter) || {};
+  if (p.acao === 'conferencia') { var ck = prop_('CONF_CHAVE'); if (!ck || !igual_(ck, String(p.k || ''))) return resp_('não');
+    var d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.dia || '')) ? String(p.dia) : hoje_(); var v = null; try { v = fb_('get', 'conferencia/' + d); } catch (x) { v = { erro: String(x && x.message) }; }
+    if (p.agora === '1') { try { v = conferencia_(); } catch (x) { v = { erro: String(x && x.message) }; } }
+    return json_(v || { dia: d, vazio: true }); }
+  return resp_('Cesta Rei do Gado — leitura na nuvem ativa'); }
 
 // Para conferir o acesso ao banco pelo editor (Executar → testarAcesso): mostra quais lojas têm chave.
 function testarAcesso() { LOJAS.forEach(function (l) { console.log(l, !!chaveDa_(l) ? 'chave ok' : 'SEM CHAVE'); }); }
@@ -73,6 +80,7 @@ function testarAcesso() { LOJAS.forEach(function (l) { console.log(l, !!chaveDa_
 var CHAVE_PUBLICA = 'AIzaSyDvyJR5l2o1N4Qjbhlw-P20YNWrTTWHXHI'; // a mesma "AUTH_KEY" (pública) do app web da Cesta
 var DOMINIO = '@reidogado.com.br';
 var MODELO_PADRAO = 'claude-haiku-5-5';
+var MODELO_B_PADRAO = 'claude-sonnet-5-5'; // v5.22.5: plano B quando o principal falha (propriedade MODELO_B troca)
 var LIMITE_DIA_PADRAO = 1500, MAX_POR_CHAMADA = 25;
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -148,13 +156,14 @@ var REGRAS_IA = [
   'Você escreve SÓ O MEIO da mensagem. A Cesta já coloca a saudação com o nome ("Bom dia, Ana!"), a assinatura ("Nome · Rei do Gado Loja") e a linha do SAIR. Por isso: NÃO comece com bom dia/boa tarde/oi/olá, NÃO escreva o nome do cliente, NÃO assine, NÃO escreva o nome de quem atende, NÃO escreva SAIR.',
   'Cada texto: no máximo 140 caracteres (nunca mais de 170), uma pergunta só, no máximo 1 emoji (de preferência nenhum).',
   'Produtos: cite SOMENTE os produtos da lista "produtos" daquele cliente, com o nome como está ali (pode escrever em letras minúsculas). Nunca cite outro produto, outro corte, bebida, carvão ou acompanhamento que não esteja na lista. Em "repor" e "voltar" cite os 2 produtos da lista quando houver 2 (vendem mais que 1); nos outros, 1. Nunca liste 3.',
-  'Estilo (dados reais do Rei do Gado, 06/12): convite ("Que tal…", "Bora de…", "Hoje combina com…") tem 28% de resposta e 24% de compra; "faz um tempinho", "sentimos sua falta" e "está tudo bem?" têm 17% e 11%. Escreva SEMPRE como convite para comprar, nunca como cobrança de sumiço.',
-  'Dia: "diaHojeNome" é o dia de hoje. Se "hojeEhODia" for true, hoje é o dia em que o cliente costuma comprar ("diaHabitual"): aproveite ("Hoje combina com…", "Que tal o patinho hoje?"). Pode usar "hoje" e o dia de hoje; nunca outro dia da semana.',
-  'Objetivos: "repor" = convite para o produto de sempre (ex.: "Que tal o patinho e o frango essa semana?", "Hoje combina com o filé mignon. Vai querer?"). "voltar" = o cliente está de 30 a 90 dias sem comprar: convite com o produto de sempre, como se fosse um dia normal (ex.: "Que tal o patinho pro almoço da semana?"); nunca diga que ele sumiu, que faz tempo ou que sentimos falta. No "voltar" também funciona muito bem (26% de resposta) só um cumprimento caloroso do dia, sem empurrar produto: "Passando para desejar uma excelente sexta-feira! Tudo certo com você?" (use só o dia de hoje). "boasvindas" = agradeça a primeira compra e sugira 1 produto da lista para a próxima. "apresentar" = o cliente compra de outra linha; apresente a linha indicada com 1 produto de entrada, citando o PRODUTO ANTES da linha (ex.: "Que tal provar a kafta? Também trabalhamos com produtos para o dia a dia."). Nunca use a palavra "carne" ou "carnes" (o revisor da Cesta barra). "posvenda" = pergunte o que achou do produto da última compra. "convite" (só hambúrguer, regra do dono 06/12) = hambúrguer é consumo do dia: a pessoa compra para fazer hoje em casa. Dê vontade de fazer hambúrguer em casa HOJE com o hambúrguer da lista (escreva o nome completo como está na lista, ex.: "o hambúrguer de picanha", nunca só "o de picanha") (pode citar o complemento da lista: pão brioche, cheddar, bacon). Pode usar "hoje", "hoje à noite" e o dia de hoje (ex.: "Sexta pede hambúrguer!"). Nunca fale em repor, acabando, "ainda tem" nem rotina.',
+  'Estilo (dados reais do Rei do Gado, 06/12): convite ("Que tal…", "Bora de…", "Vai querer…?") tem 28% de resposta e 24% de compra; "faz um tempinho", "sentimos sua falta" e "está tudo bem?" têm 17% e 11%. Escreva SEMPRE como convite para comprar, nunca como cobrança de sumiço.',
+  'Dia: "diaHojeNome" é o dia de hoje. Se "hojeEhODia" for true, hoje é o dia em que o cliente costuma comprar ("diaHabitual"): aproveite ("Vai querer o patinho hoje?", "Bora de patinho hoje?"). Pode usar "hoje" e o dia de hoje; nunca outro dia da semana.',
+  'Objetivos: "repor" = convite para o produto de sempre (ex.: "Que tal o patinho e o frango essa semana?", "Vai querer o filé mignon essa semana?", "Lembrei de você! O patinho e a alcatra pra semana?"). "voltar" = o cliente está de 30 a 90 dias sem comprar: convite com o produto de sempre, como se fosse um dia normal (ex.: "Que tal o patinho pro almoço da semana?"); nunca diga que ele sumiu, que faz tempo ou que sentimos falta. No "voltar" também funciona muito bem (26% de resposta) só um cumprimento caloroso do dia, sem empurrar produto: "Passando para desejar uma excelente sexta-feira! Tudo certo com você?" (use só o dia de hoje). "boasvindas" = agradeça a primeira compra e sugira 1 produto da lista para a próxima. "apresentar" = o cliente compra de outra linha; apresente a linha indicada com 1 produto de entrada, citando o PRODUTO ANTES da linha (ex.: "Já provou a kafta? Vale conhecer na próxima compra."). Nunca use a palavra "carne" ou "carnes" (o revisor da Cesta barra). "posvenda" = pergunte o que achou do produto da última compra. "convite" (só hambúrguer, regra do dono 06/12) = hambúrguer é consumo do dia: a pessoa compra para fazer hoje em casa. Dê vontade de fazer hambúrguer em casa HOJE com o hambúrguer da lista (escreva o nome completo como está na lista, ex.: "o hambúrguer de picanha", nunca só "o de picanha") (pode citar o complemento da lista: pão brioche, cheddar, bacon). Pode usar "hoje", "hoje à noite" e o dia de hoje (ex.: "Sexta pede hambúrguer!"). Nunca fale em repor, acabando, "ainda tem" nem rotina.',
   'Proibido em TODOS os objetivos (regra do dono, 06/12): oferecer separar, reservar ou guardar ("quer que eu separe", "posso deixar separado", "eu separo", "reservo pra você"); dizer há quantos dias foi a compra, quanto tempo o cliente está sem comprar ou de quantos em quantos dias ele compra (nada de "faz 21 dias", "a cada 15 dias" ou qualquer número de dias). Proibido também: as palavras fresco, fresca, fresquinho, fresquinha; anunciar chegada ("chegou", "chegaram", "recebemos", "acabamos de receber", "lote novo", "acabou de chegar", "veio hoje"); oferecer preparo, corte, moído, bife, tiras, cubos, tempero ou "do jeito que você gosta"; prometer preço, desconto, promoção, frete, entrega grátis, brinde, prazo, horário ou qualquer condição; inventar serviço que a loja não faz; números de telefone, valores e links.',
   'Se escrever o nome da loja, escreva sempre completo: "Rei do Gado Coronel", "Rei do Gado Correas" ou "Rei do Gado Bingen" (nunca só "Coronel").',
   'Respeite "recusas" (nunca ofereça esses produtos) e use "preferencias" e "ultimasMensagens" só para acertar o tom (nunca copie o que o cliente escreveu, nunca fale de reclamação).',
-  'Varie o jeito de escrever entre os clientes; não repita a mesma frase para todos.',
+  '"jaRecebeu" = as últimas mensagens que esse cliente já recebeu da loja: NUNCA repita o começo, a frase nem o mesmo jeito delas; escreva diferente para ele não achar que é robô.',
+  'Varie o jeito de escrever entre os clientes; não repita a mesma frase nem o mesmo começo para todos. Regra do dono (17/12): no máximo 2 de cada 10 textos podem ter "que tal"; use também "Vai querer…?", "Bora de…", "Lembrei de você!…", "Pra semana, …", "Tudo certo por aí?…", pergunta direta com o produto. NUNCA escreva "Hoje combina com" nem "Também trabalhamos com" (soam robóticas e a Cesta barra).',
   'Fale só da linha do cliente: não cite churrasco, brasa, grelha, espeto ou hambúrguer se a linha não for essa; nunca cite outra loja, outro dia da semana que não o de hoje, horário, entrega, pagamento ou desculpas.',
   'Cada cliente pode trazer "exemplos": frases reais da equipe que tiveram resposta ou compra, para a mesma linha e objetivo. Use o jeito delas (troque [produto] pelo produto da lista, nunca escreva [produto]); não copie a frase inteira para todos.',
   'Responda APENAS com um objeto JSON válido, sem comentários e sem texto antes ou depois: {"<id>": "<texto>", ...}, com uma chave para cada id recebido.'
@@ -163,7 +172,7 @@ var REGRAS_IA = [
 // frases reais da equipe que tiveram resposta (contatos de 01/11 a 06/12/2026), para o tom; o produto de cada uma é só exemplo
 var EXEMPLOS_IA = [
   'repor: Que tal o filé mignon e o patinho essa semana?',
-  'repor: Hoje combina com o frango para estrogonofe. Vai querer?',
+  'repor: Vai querer o frango para estrogonofe essa semana?',
   'repor: Lembrei de você! Que tal a sobrecoxa pro almoço da semana?',
   'repor (churrasco): Que tal a picanha e o pão de alho pro churrasco?',
   'voltar: Que tal o patinho e o filé de frango essa semana?',
@@ -174,10 +183,10 @@ var EXEMPLOS_IA = [
   'posvenda: Passando para saber se a sua última compra estava boa.',
   'boasvindas: Que bom ter você com a gente! Na próxima, vale provar o contra grill.',
   'boasvindas: Agradecemos a preferência! Na próxima, que tal provar a alcatra?',
-  'apresentar: Já provou a picanha? Também trabalhamos com produtos para churrasco.',
+  'apresentar: Já provou a picanha? Vale conhecer no próximo churrasco.',
   'convite: Sexta pede hambúrguer! Que tal o hambúrguer de fraldinha com bacon hoje à noite?',
   'convite: Hambúrguer em casa hoje? O hambúrguer de costela Angus com pão brioche fica completo.',
-  'convite: Bateu vontade de hambúrguer? Hoje combina com o hambúrguer de picanha.'
+  'convite: Bateu vontade de hambúrguer? O hambúrguer de picanha é uma boa pra hoje.'
 ].join('\n');
 
 function sistemaIA_() { return REGRAS_IA + '\n\nExemplos reais da equipe (tom; o produto de cada um é só exemplo):\n' + EXEMPLOS_IA; }
@@ -196,10 +205,35 @@ function limpar_(it) {
     produtos: (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 2).map(function (p) { return { nome: s(p && p.nome, 50), novo: !!(p && p.novo) }; }),
     recusas: (Array.isArray(it.recusas) ? it.recusas : []).slice(0, 6).map(function (x) { return s(x, 40); }),
     preferencias: (Array.isArray(it.preferencias) ? it.preferencias : []).slice(0, 4).map(function (x) { return s(x, 60); }),
+    jaRecebeu: (Array.isArray(it.jaRecebeu) ? it.jaRecebeu : []).slice(0, 3).map(function (x) { return s(x, 160); }),
     ultimasMensagens: (Array.isArray(it.ultimasMensagens) ? it.ultimasMensagens : []).slice(-3).map(function (m) { return { de: m && m.de === 'cliente' ? 'cliente' : 'loja', txt: s(m && m.txt, 140) }; })
   };
 }
 function lerJSON_(t) { t = String(t || ''); var a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
+// modelos em ordem: o principal (propriedade MODELO) e o plano B (propriedade MODELO_B, padrão Sonnet 5.5)
+function modelos_() { var a = prop_('MODELO') || MODELO_PADRAO, b = prop_('MODELO_B') || MODELO_B_PADRAO; return a === b ? [a] : [a, b]; }
+// chama a IA com retentativa (429/5xx/sem resposta: espera e tenta de novo) e troca de modelo; ok só quando aceitar(texto) devolve algo
+function chamarIA_(chave, modelos, sistema, conteudo, maxTok, aceitar, ate) {
+  var ult = 'IA fora do ar';
+  // revisão I4b: com prazo (ate), não começa uma tentativa nova se não der tempo de terminar (a Cesta desiste em 150 s)
+  for (var m = 0; m < modelos.length; m++) {
+    for (var tent = 0; tent < 2; tent++) {
+      if (ate && Date.now() > ate - 25000) return { ok: false, erro: ult === 'IA fora do ar' ? 'IA demorou demais' : ult };
+      try {
+        if (tent) Utilities.sleep(2000);
+        var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+          headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
+          payload: JSON.stringify({ model: modelos[m], thinking: { type: 'disabled' }, max_tokens: maxTok, system: sistema, messages: [{ role: 'user', content: conteudo }] }) });
+        var cod = r.getResponseCode();
+        if (cod !== 200) { ult = 'IA respondeu ' + cod; console.error('anthropic', modelos[m], cod, r.getContentText().slice(0, 300)); if (cod === 401 || cod === 403) return { ok: false, erro: ult }; if (cod === 400 || cod === 404) break; continue; }
+        var j = JSON.parse(r.getContentText() || '{}'), txt = ((j.content || []).filter(function (c) { return c.type === 'text'; })[0] || {}).text || '';
+        if (aceitar(txt)) return { ok: true, txt: txt, modelo: modelos[m] };
+        ult = 'resposta da IA sem JSON'; console.error('anthropic sem JSON', modelos[m], j.stop_reason || '', txt.slice(0, 200));
+      } catch (e) { ult = 'IA fora do ar'; console.error('anthropic', modelos[m], e && e.message); }
+    }
+  }
+  return { ok: false, erro: ult };
+}
 
 var REVISOR_IA = [
   'Você é o revisor das mensagens de WhatsApp do Rei do Gado (açougue de bairro). Para cada id, confira o texto contra o brief e as regras abaixo.',
@@ -210,19 +244,19 @@ var REVISOR_IA = [
   'Responda APENAS com JSON {"<id>": "ok"} ou {"<id>": "<motivo curto>"} para cada id recebido. Na dúvida, reprove.'
 ].join('\n');
 // 2ª chamada: devolve {id: 'ok'|'motivo'} ou null se falhar
-function revisarIA_(chave, modelo, itens, textos) {
-  try {
-    var pedido = itens.map(function (it) { return { id: it.id, objetivo: it.objetivo, loja: it.loja, linha: it.linha, diaHojeNome: it.diaHojeNome, produtos: it.produtos, recusas: it.recusas, texto: textos[it.id] }; });
-    var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-      payload: JSON.stringify({ model: modelo, thinking: { type: 'disabled' }, max_tokens: 40 * itens.length + 100, system: REVISOR_IA, messages: [{ role: 'user', content: JSON.stringify({ itens: pedido }) }] }) });
-    if (r.getResponseCode() !== 200) return null;
-    var j = JSON.parse(r.getContentText() || '{}'), txt = ((j.content || []).filter(function (c) { return c.type === 'text'; })[0] || {}).text || '';
-    return lerJSON_(txt);
-  } catch (e) { return null; }
+// v5.22.5 (17/12): "revisão da IA falhou" derrubava o lote inteiro (Correas 15/12: 12 de 52; Coronel 16/12: 18 de 46). Causas: max_tokens curto
+// (motivo de reprovação em português passa de 40 tokens e o JSON vinha cortado) e nenhuma 2ª tentativa quando a API devolvia 429/5xx.
+// Agora: mais espaço, até 3 tentativas e leitura das respostas que vieram inteiras mesmo com o JSON cortado (o que não veio = reprovado).
+function lerParesRev_(t) { var o = null, re = /"([A-Za-z0-9:_~-]{1,120})"\s*:\s*"((?:[^"\\]|\\.)*)"/g, m; t = String(t || '');
+  while ((m = re.exec(t))) { if (!o) o = {}; try { o[m[1]] = JSON.parse('"' + m[2] + '"'); } catch (e) { } } return o; }
+function revisarIA_(chave, modelo, itens, textos, ate) {
+  var pedido = itens.map(function (it) { return { id: it.id, objetivo: it.objetivo, loja: it.loja, linha: it.linha, diaHojeNome: it.diaHojeNome, produtos: it.produtos, recusas: it.recusas, texto: textos[it.id] }; });
+  var ms = [modelo].concat(modelos_().filter(function (x) { return x !== modelo; }));
+  var g = chamarIA_(chave, ms, REVISOR_IA, JSON.stringify({ itens: pedido }), 90 * itens.length + 200, function (tx) { return lerJSON_(tx) || lerParesRev_(tx); }, ate);
+  return g.ok ? (lerJSON_(g.txt) || lerParesRev_(g.txt)) : null;
 }
 function redator_(b) {
-  var t = !!b.teste, n0 = 0, reservado = false;
+  var t = !!b.teste, n0 = 0, reservado = false, ate = Date.now() + 115000; // prazo do script: a Cesta espera até 150 s
   try {
     if (ocupado_()) return json_({ erro: 'ocupado' }); // antes de qualquer consulta (protege a cota da leitura do WhatsApp)
     var em = emailDoToken_(b.token);
@@ -234,26 +268,23 @@ function redator_(b) {
     var itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, MAX_POR_CHAMADA).map(limpar_).filter(function (x) { return x.id && !/[.#$\[\]\/]/.test(x.id); });
     if (!itens.length) return json_({ ok: true, textos: {}, uso: usoHoje_(t), limite: limiteDia_(t) });
     n0 = itens.length; if (!reservar_(n0, t)) return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); reservado = true;
-    var modelo = prop_('MODELO') || MODELO_PADRAO, r;
-    try {
-      r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-        headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-        payload: JSON.stringify({ model: modelo, thinking: { type: 'disabled' }, max_tokens: 120 * itens.length + 200, system: sistemaIA_(),
-          messages: [{ role: 'user', content: 'Escreva o meio da mensagem de cada cliente abaixo e devolva só o JSON {id: texto}.\n' + JSON.stringify({ itens: itens }) }] })
-      });
-    } catch (x) { devolver_(n0, t); return json_({ erro: 'IA fora do ar' }); }
-    if (r.getResponseCode() !== 200) { devolver_(n0, t); console.error('anthropic', r.getResponseCode(), r.getContentText().slice(0, 300)); return json_({ erro: 'IA respondeu ' + r.getResponseCode() }); }
-    var j = JSON.parse(r.getContentText() || '{}'), txt = ((j.content || []).filter(function (c) { return c.type === 'text'; })[0] || {}).text || '';
-    var o = lerJSON_(txt) || {}, textos = {};
+    var modelo = prop_('MODELO') || MODELO_PADRAO;
+    // v5.22.5 (Marcelo 17/12: a IA não pode ficar parada): até 2 tentativas por modelo e, se o principal falhar, o modelo B (Sonnet) naquele lote
+    var g = chamarIA_(chave, modelos_(), sistemaIA_(), 'Escreva o meio da mensagem de cada cliente abaixo e devolva só o JSON {id: texto}.\n' + JSON.stringify({ itens: itens }), 120 * itens.length + 200, function (tx) { return lerJSON_(tx) || lerParesRev_(tx); }, ate); // JSON cortado: aproveita os textos que vieram inteiros
+    if (!g.ok) { devolver_(n0, t); if (!t) alertar_('IA parada', 'Os dois modelos falharam (' + (g.erro || '?') + ') às ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'HH:mm') + '. A Cesta tenta de novo em 2 minutos.'); return json_({ erro: g.erro || 'IA fora do ar' }); }
+    var txt = g.txt; modelo = g.modelo;
+    var o = lerJSON_(txt) || lerParesRev_(txt) || {}, textos = {};
     itens.forEach(function (it) { var tx = o[it.id]; if (typeof tx === 'string' && tx.trim()) textos[it.id] = tx.trim().slice(0, 300); });
     var nT = Object.keys(textos).length; devolver_(n0 - nT, t); // o que a IA não devolveu (JSON cortado ou faltando id) volta para o limite
     // revisão final (I1b): 2ª chamada curta — a IA confere cada texto contra as regras e o brief; só volta o que ela aprovar. Falhou = nada da IA passa.
     var barrados = {};
     if (nT) {
       if (!reservar_(nT, t)) { return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); }
-      var ap = revisarIA_(chave, modelo, itens.filter(function (it) { return textos[it.id]; }), textos);
-      if (!ap) { devolver_(nT, t); return json_({ erro: 'revisão da IA falhou' }); }
+      var ap = revisarIA_(chave, modelo, itens.filter(function (it) { return textos[it.id]; }), textos, ate);
+      // v5.22.5: o que o revisor não respondeu (JSON cortado ou revisor fora) é conferido de novo, em grupos de 3, antes de desistir
+      var falta = itens.filter(function (it) { return textos[it.id] && !(ap && typeof ap[it.id] === 'string'); });
+      for (var fi = 0; ap && fi < falta.length && Date.now() < ate - 25000; fi += 3) { var ap2 = revisarIA_(chave, modelo, falta.slice(fi, fi + 3), textos, ate); if (ap2) { ap = ap || {}; Object.keys(ap2).forEach(function (k) { ap[k] = ap2[k]; }); } }
+      if (!ap) { devolver_(nT, t); if (!t) alertar_('IA parada', 'O revisor não respondeu nem com o modelo B às ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'HH:mm') + '. A Cesta tenta de novo em 2 minutos.'); return json_({ erro: 'revisão da IA falhou' }); }
       Object.keys(textos).forEach(function (id) { var v = ap[id]; if (v !== 'ok') { barrados[id] = typeof v === 'string' && v ? v.slice(0, 120) : 'sem aprovação'; delete textos[id]; } });
       nT = Object.keys(textos).length;
     }
@@ -437,3 +468,75 @@ function autorizarTudo() { ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL); 
 
 // Para conferir pelo editor (Executar → testarIA): faz uma chamada mínima à IA e mostra o código e a resposta (não mostra a chave).
 function testarIA() { var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': prop_('ANTHROPIC_KEY'), 'anthropic-version': '2023-06-01' }, payload: JSON.stringify({ model: prop_('MODELO') || MODELO_PADRAO, thinking: { type: 'disabled' }, max_tokens: 20, system: 'Responda curto.', messages: [{ role: 'user', content: 'Diga ok' }] }) }); console.log('resposta', r.getResponseCode(), r.getContentText().slice(0, 400)); }
+
+// ======================= CONFERÊNCIA DIÁRIA (v5.22.5, 17/12/2026, aprovada pelo Marcelo) =======================
+// Roda sozinha todo dia às 18h45 (com os computadores das lojas ainda abertos para mandar o alerta) (gatilho de tempo criado por ligarConferencia()). Confere o dia do envio automático e da fila,
+// conserta na hora o que é seguro (fila presa de outro dia: cópia em backup_fila e depois apaga), grava o resumo em
+// conferencia/{dia} (aparece no Painel da Cesta) e manda alerta por WhatsApp ao Marcelo só quando há problema.
+// O Claude lê o mesmo resumo às 19h por doGet(?acao=conferencia&k=CHAVE) e corrige o código quando a falha é de programa.
+// Sem nome nem telefone de cliente no resumo.
+function alertar_(assunto, corpo, chave) {
+  // v5.22.5 (Marcelo 17/12): alerta por WhatsApp no celular do Marcelo, mandado pelo computador da loja que estiver aberto (a Cesta lê alertas/ e envia pela Uazapi).
+  // Mesma chave da Cesta (alertas/{dia}_{chave}): um alerta por dia por assunto, venha da Cesta ou daqui.
+  try {
+    var k = hoje_() + '_' + String(chave || assunto).replace(/[^A-Za-z0-9_]+/g, '_').slice(0, 80);
+    if (fb_('get', 'alertas/' + k)) return;
+    fb_('put', 'alertas/' + k, { em: new Date().toISOString(), txt: (assunto + '\n' + corpo).slice(0, 900), k: k, st: 'novo', de: 'script' });
+  } catch (e) { console.error('alerta', e && e.message); }
+}
+function conferencia_() {
+  var dia = hoje_(), agora = new Date(), prob = [], fez = [], num = { lojas: {} };
+  var ae = fb_('get', 'auto_envio') || {}, ia = fb_('get', 'auto_envio_ia') || {}, cont = fb_('get', 'fila_cont') || {};
+  var cfgAE = {}; try { cfgAE = JSON.parse(((fb_('get', 'config/autoEnvio') || {}).v) || '{}'); } catch (e) { }
+  var ativas = cfgAE.lojas22 || cfgAE.lojas21 || cfgAE.lojas20 || cfgAE.ativas || cfgAE.lojas || {}, wd = new Date(dia + 'T12:00:00-03:00').getDay();
+  // relatório de vendas: o fim do período mais recente importado
+  var im = fb_('get', 'imports_meta') || {}, ref = ''; Object.keys(im).forEach(function (k) { var f = (im[k] || {}).periodoFim || ''; if (f > ref) ref = f; });
+  var dR = Utilities.formatDate(new Date(Date.parse(dia + 'T12:00:00-03:00') - 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd'); if (new Date(dR + 'T12:00:00-03:00').getDay() === 1) dR = Utilities.formatDate(new Date(Date.parse(dR + 'T12:00:00-03:00') - 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  num.relatorioAte = ref;
+  if (wd >= 2 && wd <= 6 && ref && ref < dR) prob.push('Relatório de vendas de ' + dR.split('-').reverse().join('/') + ' não foi importado (as vendas vão até ' + ref.split('-').reverse().join('/') + '): o automático não monta sem ele.');
+  LOJAS.forEach(function (l) {
+    var ff = fb_('get', 'fila_feita/' + l + '/' + dia) || {}, fila = fb_('get', 'fila/' + l) || {}, n = { enviadas: 0, puladas: 0, falhas: 0, auto: 0, autoIA: 0, autoFixo: 0, comp: 0, motivos: {}, presas: 0, apagadas: 0 };
+    var corpos = {};
+    Object.keys(ff).forEach(function (k) { var x = ff[k] || {}, e = x.extra || {};
+      if (x.st === 'enviado') { n.enviadas++; if (x.auto) { n.auto++; if (e.redGrupo === 'comp') n.comp++; else if (e.redator === 'ia') n.autoIA++; else n.autoFixo++; }
+        var corpo = String(x.msg || '').split('\n')[0].replace(/^(Bom dia|Boa tarde|Boa noite)[^!?.]*[!?.]\s*/i, '').replace(/[\uD800-\uDFFF]/g, '').trim(); if (corpo) corpos[corpo] = (corpos[corpo] || 0) + 1; }
+      else if (x.st === 'pulado' || x.st === 'expirado' || x.st === 'cancelado') { n.puladas++; var mo = String(x.info || x.st).replace(/\d{2}\/\d{2}(\/\d{4})?/g, 'dd/mm').replace(/"[^"]*"/g, '"…"').slice(0, 70); n.motivos[mo] = (n.motivos[mo] || 0) + 1; }
+      else if (x.st === 'falhou' || x.st === 'verificar') n.falhas++; });
+    n.repetidas = Object.keys(corpos).filter(function (k) { return corpos[k] >= 5; }).map(function (k) { return corpos[k] + '× ' + k.slice(0, 90); }).slice(0, 5);
+    n.limite = typeof (cont[l] || {})[dia] === 'number' ? cont[l][dia] : 0;
+    // fila presa: aguardando de outro dia (sem data marcada para frente) — cópia e apaga
+    var presas = {}; Object.keys(fila).forEach(function (k) { var x = fila[k] || {}; var q = Date.parse(x.quando || '') || 0, c = Date.parse(x.criado || '') || 0;
+      if (x.st === 'aguardando' && Math.max(q, c) && Math.max(q, c) < Date.now() - 48 * 3600e3) presas[k] = x; });
+    n.presas = Object.keys(presas).length;
+    if (n.presas) { try { var bkK = 'backup_fila/' + dia + '_conferencia_' + l + '_' + chaveTempo_(); fb_('put', bkK, { em: agora.toISOString(), por: 'conferência diária', itens: presas }); var ok = fb_('get', bkK + '/itens') || {};
+        Object.keys(presas).forEach(function (k) { if (ok[k]) { var at = fb_('get', 'fila/' + l + '/' + k); if (at && at.st === 'aguardando') { fb_('delete', 'fila/' + l + '/' + k); n.apagadas++; } } });
+        fez.push(l + ': ' + n.apagadas + ' mensagens presas na fila há mais de 2 dias foram apagadas (cópia em backup_fila).'); } catch (e) { prob.push(l + ': fila presa (' + n.presas + ') e não consegui apagar: ' + (e && e.message)); } }
+    var v = (ae[l] || {})[dia];
+    if (ativas[l] && wd >= 2 && wd <= 6) {
+      if (!v) prob.push(l + ': o envio automático não montou hoje (computador da loja fechado, sem relatório ou sem login).');
+      else if (v.st === 'fora') prob.push(l + ': o envio automático não saiu (' + (v.motivo || '?') + ').');
+      else if (v.st === 'pronto' && cfgAE.max && (v.nDia != null ? v.nDia : v.n || 0) < cfgAE.max * 0.6) prob.push(l + ': o automático montou só ' + (v.nDia != null ? v.nDia : v.n || 0) + ' de ' + cfgAE.max + ' (' + (v.candDia != null ? v.candDia : v.cand || 0) + ' clientes prontos).');
+    }
+    var semComp = n.auto - n.comp; if (semComp >= 5 && n.autoFixo > semComp * 0.2) prob.push(l + ': ' + n.autoFixo + ' de ' + semComp + ' automáticas saíram no texto fixo (a IA não escreveu)' + ((ia[l] || {}).dia === dia && ia[l].erro ? ' · erro: ' + ia[l].erro : '') + '.');
+    if (n.falhas) prob.push(l + ': ' + n.falhas + ' mensagens falharam ou ficaram para conferir no WhatsApp.');
+    if (n.repetidas.length) prob.push(l + ': texto repetido 5 vezes ou mais hoje: ' + n.repetidas[0]);
+    num.lojas[l] = n;
+  });
+  // computadores com versão diferente da mais nova (vistos hoje)
+  var pcs = fb_('get', 'computadores') || {}, vers = {}; Object.keys(pcs).forEach(function (k) { var p = pcs[k] || {}; if (String(p.em || '').slice(0, 10) === dia && p.versao) vers[p.versao] = (vers[p.versao] || 0) + 1; });
+  num.versoes = vers; var vs = Object.keys(vers).sort(function (a, b) { var x = a.split('.').map(Number), y = b.split('.').map(Number); for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
+  if (vs.length > 1) prob.push('Há computador aberto hoje numa versão antiga da Cesta (' + vs.slice(0, -1).join(', ') + '): recarregue a página nesse computador.');
+  var res = { dia: dia, em: agora.toISOString(), ok: !prob.length, problemas: prob, consertado: fez, numeros: num };
+  fb_('put', 'conferencia/' + dia, res);
+  if (prob.length || fez.length) alertar_('Conferência do dia ' + dia.split('-').reverse().join('/') + (prob.length ? ': ' + prob.length + ' problema(s)' : ': consertado sozinho'),
+    (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).', 'conferencia');
+  return res;
+}
+function conferenciaDiaria() { try { var r = conferencia_(); console.log(JSON.stringify(r).slice(0, 4000)); } catch (e) { console.error('conferência', e && e.message); alertar_('Conferência do dia falhou', String(e && e.message), 'conferencia_falhou'); } }
+// rodar UMA vez pelo editor: cria o gatilho das 18h45 (apaga os antigos desta função antes) e a chave de leitura do resumo
+function ligarConferencia() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'conferenciaDiaria') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('conferenciaDiaria').timeBased().atHour(18).nearMinute(45).everyDays(1).inTimezone('America/Sao_Paulo').create();
+  var pr = PropertiesService.getScriptProperties(); if (!pr.getProperty('CONF_CHAVE')) pr.setProperty('CONF_CHAVE', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  console.log('conferência ligada às 18h45 · chave de leitura:', pr.getProperty('CONF_CHAVE'));
+}
