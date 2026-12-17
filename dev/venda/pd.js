@@ -83,7 +83,7 @@ function pdPreco(loja,cod){ return (loja&&cod&&pdDados().pr[loja+'|'+cod])||null
 function pdPrecoTxt(x){ return x?brl(x.p)+(x.un==='kg'?' o kg':x.un==='un'?' cada':''):''; }
 /* Cliente perguntou o preço: responde com o último preço do relatório de vendas (nunca inventa). Até 3 produtos do corte, os mais vendidos na loja. */
 function pdRespPreco(cs,loja,nome){ try{ if(!cs||cs.length!==1||!loja) return ''; var vistos={}, ps=prodsDoCorte(cs[0]).filter(function(p){ return p&&p.ativo!==false&&!p.promo&&p.cod&&!vistos[p.cod]&&(vistos[p.cod]=1)&&papelOferta(p.produto)!=='nunca'; }).map(function(p){ var pa=precoAtual(p.chave,loja), x=pdPreco(loja,p.cod); /* preço confiável: o da regra antiga (explica todas as vendas do dia) ou o preço de tabela do último dia de venda que explica 2+ vendas dos 30 dias; venda única pode ser desconto */
-        return {p:p,n:x?x.n:0,nat:nomeNatural(p.produto).toLowerCase(),t:pa?brl(pa.v)+' '+pa.un:(x&&x.p>0&&x.c>=2?pdPrecoTxt(x):'')}; }).filter(function(o){ return o.n>0; }).sort(function(a,b){ return b.n-a.n; });
+        return {p:p,n:x?x.n:0,nat:nomeNatural(p.produto).toLowerCase(),t:(x&&x.p>0&&x.c>=2&&x.d>=addDias(S.model.refData,-14))?pdPrecoTxt(x):(pa?brl(pa.v)+' '+pa.un:'')}; }).filter(function(o){ return o.n>0; }).sort(function(a,b){ return b.n-a.n; });
     /* o mais vendido do corte na loja tem de ter preço confiável: senão a resposta falaria de outro produto (ex.: perguntou do filé mignon e sairia o suíno) */
     if(!ps.length||!ps[0].t) return ''; var nomes={}; ps=ps.filter(function(o){ if(!o.t||nomes[o.nat]) return false; nomes[o.nat]=1; return true; }).slice(0,3);
     var t=ps.map(function(o){ return o.nat+' '+o.t; });
