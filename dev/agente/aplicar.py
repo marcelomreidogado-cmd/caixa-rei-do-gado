@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Encaixa o porteiro único (pt.js) numa cópia da Cesta. Uso: aplicar.py caminho/index.html [versão]
+Idempotente: se já estiver aplicado, troca o bloco pelo atual. Os ganchos são trechos exatos e únicos; se um sumir, para com erro."""
+import sys,re,os
+f=sys.argv[1]; d=os.path.dirname(os.path.abspath(__file__))+'/'
+s=open(f,encoding='utf-8').read(); js=open(d+'pt.js',encoding='utf-8').read().rstrip()+'\n'+open(d+'ag.js',encoding='utf-8').read().rstrip()+'\n'
+M0='/* >>> PORTEIRO (bloco) */\n'; M1='/* <<< PORTEIRO */\n'
+def um(a,b):
+    global s
+    if b in s: return
+    n=s.count(a)
+    if n!=1: raise SystemExit('gancho não encontrado ou repetido (%d): %s'%(n,a[:80]))
+    s=s.replace(a,b)
+if M0 in s: s=re.sub(re.escape(M0)+r'.*?'+re.escape(M1),lambda m:M0+js+M1,s,flags=re.S)
+else:
+    i=s.rfind('\ninit();\n})();'); assert i>0; s=s[:i+1]+M0+js+M1+s[i+1:]
+# 1. porta única: depois do revisor, o porteiro (tela, entrada da fila, saída da fila e envio 1 a 1)
+a="var rv=psRevisar(c,sg,msg); if(rv.length) return no('revisor','Revisor: '+rv.join('; '),{rv:rv}); }"
+um(a,a[:-1]+"/* porteiro */ var ptP=portaMsg(textoFinal(msg,sg),c,{sg:(!sg.editadoEquipe&&editadoPelaEquipe(sg,msg))?Object.assign({},sg,{editadoEquipe:true}):sg,ms:opt.data?dataLocal(opt.data).getTime()+12*3600e3:Date.now(),envio:!!opt.envio}); if(ptP){ if(ptP.g&&opt.msg==null&&ptSistema(sg)) ptAnota(c,ptP.m); return no('porteiro','Porteiro: '+ptP.m,{grave:!!ptP.g}); } ptLimpa(c); }")
+# 2. lote: cliente repetido na mesma lista sai; erro de fato é contado para o freio
+um("var barradas=[], motivosB={}, foraT={}, exB=[], ehCampL=false; var base=lista.filter(function(c){ var g=fnSug(c); if(/^(camp|lista):/.test(g.campanha||'')) ehCampL=true; if(pendentesDe(c.chave)) return false;",
+   "var barradas=[], motivosB={}, foraT={}, exB=[], ehCampL=false, ptGr=[], ptVis={}; var base=lista.filter(function(c){ var g=fnSug(c); if(/^(camp|lista):/.test(g.campanha||'')) ehCampL=true; if(pendentesDe(c.chave)) return false; if(ptVis[c.chave]) return false; ptVis[c.chave]=1; /* porteiro: o mesmo cliente uma vez só por lote */")
+um("if(ps.ok) return true; /* v5.10: porta única */ if(ps.tipo!=='revisor'){",
+   "if(ps.ok) return true; /* v5.10: porta única */ if(ps.tipo==='porteiro'&&ps.grave){ ptGr.push({nome:c.nome,chave:c.chave,m:ps.motivo.replace(/^Porteiro: /,'')}); if(exB.length<3) exB.push('— '+c.nome+' ('+ps.motivo+'):\\n'+textoFinal(g.mensagem,g).split('\\n').filter(function(l){ return !/\\bSAIR\\b/.test(l); }).join(' / ')); } if(ps.tipo!=='revisor'){")
+# 2b. a conferência do dia da semana que já existia no lote (5.22.5) também conta para o freio quando o texto é do sistema
+um("foraT[mtD]=(foraT[mtD]||0)+1; return false; } }","if(ptSistema(g)&&(!dDe[c.chave]||dDe[c.chave]===hoje())) ptGr.push({nome:c.nome,chave:c.chave,m:mtD.replace(/ \\(prepare no dia\\)/,'')}); foraT[mtD]=(foraT[mtD]||0)+1; return false; } }")
+# 3. variedade dentro do lote e freio
+um("  var resumoB=Object.keys(motivosB).sort(",
+   "  var ptFora=portaLote(base,fnSug), ptNF=0; base=base.filter(function(c){ if(ptFora[c.chave]){ ptNF++; return false; } return true; }); if(ptNF) foraT['mesmo texto para clientes demais no mesmo lote']=ptNF;\n"
+   "  var ptJa={}; ptGr.forEach(function(x){ ptJa[x.chave]=1; }); lista.forEach(function(c){ ptJa[c.chave]=1; }); var ptEx=AUTO&&lojaL!=='cada'?ptGravesLoja(lojaL,ptJa):[]; /* erro de fato que ficou nos cartões, antes da lista */\n  var ptPar=ehCampL||optL.seco?'':ptFreio(ptGr.concat(ptEx),lista.length+ptEx.length,barradas.length); if(ptPar){ var ptLj=lojaL==='cada'?((lista[0]||{}).loja||''):lojaL; ptAlertaFreio(ptLj,ptPar,!!AUTO); var ptTx='O porteiro parou o lote: '+ptPar+'. Nada entrou na fila. O Marcelo foi avisado.'; avT(ptTx,'erro'); if(!AUTO){ try{ alert(ptTx+(exB.length?'\\n\\nExemplos:\\n\\n'+exB.join('\\n\\n'):'')); }catch(e){} } return {n:0,freio:true,barrados:barradas.length+ptGr.length,motivosB:'porteiro parou o lote: '+ptPar,fora:'porteiro parou o lote: '+ptPar}; }\n"
+   "  var resumoB=Object.keys(motivosB).sort(")
+# 4. id fixo por cliente e dia (dois cliques ou dois computadores no mesmo segundo = um item só)
+um(":chaveTempo(), it={st:'aguardando',ctx:optL.ctxDe?optL.ctxDe(c):(ctxQ||null),",
+   ":(ptIdFila(c,sg,optL.ctxDe?optL.ctxDe(c):ctxQ,dDe[c.chave]||hoje(),optL)||chaveTempo()), it={st:'aguardando',ctx:optL.ctxDe?optL.ctxDe(c):(ctxQ||null),")
+# 5. saída: erro de fato segurado na saída avisa o Marcelo
+um("      if(!psF.ok){ await filaConcluir(l,id,it,'pulado',psF.tipo==='sair'?",
+   "      if(!psF.ok&&psF.tipo==='porteiro'&&psF.grave) ptAlertaSaida(l,it.nome,psF.motivo.replace(/^Porteiro: /,''));\n      if(!psF.ok){ await filaConcluir(l,id,it,'pulado',psF.tipo==='sair'?")
+# 6. "Olá, tudo bem?" (texto da loja) não é nome de cliente: a conferência do nome na saída pulava a mensagem
+um("|PROF|PROFESSOR|PROFESSORA|MESTRE|AMIGO|AMIGA)$/.test(w)",
+   "|PROF|PROFESSOR|PROFESSORA|MESTRE|AMIGO|AMIGA|TUDO|BEM|BOM|BOA|DIA|TARDE|NOITE|PESSOAL|GENTE|FAMILIA|CLIENTE|CLIENTES|QUERIDO|QUERIDA|COMO|VAI|ESTA|VOCE|VOCES|AI|TODOS|TODAS)$/.test(w)")
+# 7. itens de id fixo são criados um a um sem escrever por cima do que já existe
+um("  for(var i=0;i<lojas.length;i++){ await fb('PATCH','fila/'+lojas[i],por[lojas[i]]); await avisarMudanca({t:'fila',loja:lojas[i]}); }",
+   "  for(var i=0;i<lojas.length;i++){ var ptPl=por[lojas[i]], ptFx={}; Object.keys(ptPl).forEach(function(k){ if(/^M_/.test(k)){ ptFx[k]=ptPl[k]; delete ptPl[k]; } }); if(Object.keys(ptPl).length) await fb('PATCH','fila/'+lojas[i],ptPl); if(Object.keys(ptFx).length) await ptCriarFixos(lojas[i],ptFx); await avisarMudanca({t:'fila',loja:lojas[i]}); }")
+# 8. texto da IA que o porteiro barraria volta para o texto fixo do cliente (não derruba o lote)
+um("  c._rdM[k]={k:mk,sg:out}; return out; }",
+   "  if(out.redator==='ia'){ var ptI=portaMsg(textoFinal(out.mensagem,out),c,{sg:out}); if(ptI&&ptI.g) out=Object.assign({},sg,{redator:'fixo',redBarrado:'porteiro: '+ptI.m}); }\n  c._rdM[k]={k:mk,sg:out}; return out; }")
+# 9. ficha de cliente de outra loja: texto mexido pela equipe vai marcado como editado
+um("return Object.assign({},sgm,{mensagem:txw}); },null,'1a1',{pausaOk:pzOk});","return Object.assign({},sgm,{mensagem:txw},txw!==sgm.mensagem?{editadoEquipe:true}:{}); },null,'1a1',{pausaOk:pzOk});")
+# ---------- redator novo (ag.js) ----------
+um("briefs.push(rdBrief(x.c,x.sg,x.linha,x.obj));","briefs.push(agBriefDe(x.c,x.sg,x.linha,x.obj));")
+um("j=await rdChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs});","j=await agChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs});")
+um("{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}","{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||'',v:j.v||null,ab:b.abId||null,tent:pv.tent||0}")
+um("function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim();",
+   "function rdMontar(c,sg,linha,obj,corpo,v2){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim(); var agM=v2?agMarcas(corpo,c,sg,linha,obj):{tem:false,erro:'',limpo:corpo}; if(agM.erro) return no(agM.erro); corpo=agM.limpo; /* redator novo: marcas de preço e de dia */")
+um("var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel});",
+   "var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;")
+um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj,e):(sg.abordagem||''),nVersoes:0,versao:0});")
+um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')","apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')")
+# revisão da etapa 2: marcas só em texto do redator novo; reprovado pode ser pedido de novo 1 vez; salvar as Regras não apaga config/redator.v2
+um("var m=rdMontar(c,sg,linha,obj,e.t), out;","var m=rdMontar(c,sg,linha,obj,e.t,e.v===2), out; if(!m.ok&&e.v===2){ agReprovado(k,e,m.motivo); return Object.assign({},sg,{redator:'fixo',redBarrado:m.motivo}); }")
+um("return {ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; }","var rdF={ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; if(ant.v2&&typeof ant.v2==='object') rdF.v2=ant.v2; return rdF; }")
+if len(sys.argv)>2:
+    s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
+open(f,'w',encoding='utf-8').write(s); print('ok',len(s))

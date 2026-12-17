@@ -139,7 +139,7 @@ function reservar_(n, t) {
     pr.setProperty(k, String(u + n));
     // apaga contadores de dias antigos (fica só a última semana)
     var lim = Utilities.formatDate(new Date(Date.now() - 7 * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd');
-    pr.getKeys().forEach(function (x) { var m = /^usoT?_(\d{4}-\d{2}-\d{2})$/.exec(x); if (m && m[1] < lim) pr.deleteProperty(x); });
+    pr.getKeys().forEach(function (x) { var m = /^(?:usoT?|tok2)_(\d{4}-\d{2}-\d{2})$/.exec(x); if (m && m[1] < lim) pr.deleteProperty(x); });
     return true;
   } finally { lock.releaseLock(); }
 }
@@ -263,6 +263,7 @@ function redator_(b) {
     if (!em || em.slice(-DOMINIO.length) !== DOMINIO || !usuarioCadastrado_(em)) return json_({ erro: 'login' });
     var chave = prop_('ANTHROPIC_KEY');
     if (b.acao === 'status') return json_(chave ? { ok: true, chave: true, uso: usoHoje_(t), limite: limiteDia_(t), modelo: prop_('MODELO') || MODELO_PADRAO } : { erro: 'sem chave' });
+    if (b.acao === 'redigir2') return chave ? redator2_(b, t) : json_({ erro: 'sem chave' });
     if (b.acao !== 'redigir') return json_({ erro: 'ação desconhecida' });
     if (!chave) return json_({ erro: 'sem chave' });
     var itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, MAX_POR_CHAMADA).map(limpar_).filter(function (x) { return x.id && !/[.#$\[\]\/]/.test(x.id); });
@@ -298,6 +299,122 @@ function redator_(b) {
     console.error('redator', err && err.message);
     return json_({ erro: 'erro no script' });
   }
+}
+
+// ============================================================================================================
+// REDATOR NOVO (ação redigir2) — plano aprovado pelo Marcelo em 16/12/2026: "a IA escolhe as palavras, o sistema escreve os fatos".
+// Um cliente por chamada (em paralelo), Opus 5.5 (propriedade MODELO2) com Sonnet 5.5 de reserva (MODELO2_B). A IA escreve só o corpo, com
+// MARCAS no lugar de preço e de dia da semana; a Cesta troca as marcas pelo valor real e o porteiro confere na entrada e na saída da fila.
+// Não existe mais a 2ª chamada de "revisão da IA" com poder de veto: quem barra é código, na Cesta. O redator antigo (ação redigir) continua igual.
+// ============================================================================================================
+var MODELO2_PADRAO = 'claude-opus-5-5', MODELO2_B_PADRAO = 'claude-sonnet-5-5', ESFORCO2_PADRAO = 'low', MAX2_POR_CHAMADA = 12;
+var MANUAL2 = [
+  'Você escreve mensagens de WhatsApp para os clientes do Rei do Gado, uma casa de carnes de família em Petrópolis com três lojas. Quem assina é um atendente que conhece o cliente pelo nome. O objetivo é vender: uma mensagem boa é a que o cliente tem vontade de responder com um pedido.',
+  '',
+  'Você recebe a ficha de UM cliente em JSON e devolve SÓ o meio da mensagem (o corpo): texto puro, uma linha, sem aspas, sem explicação. A saudação com o nome, a assinatura e a loja o sistema coloca depois.',
+  '',
+  'Como escrever',
+  '- Curto: no máximo 2 frases e 130 caracteres. No máximo UMA pergunta, de resposta fácil.',
+  '- Gente falando com gente: caloroso, simples, educado. Sem gíria, sem diminutivo, sem emoji, sem ponto de exclamação repetido, sem cara de propaganda.',
+  '- Siga a "abordagem" e o "comeco" da ficha: eles foram escolhidos para este cliente e garantem que as mensagens do dia não fiquem iguais.',
+  '- Cite só produtos da lista "produtos", com o nome exatamente como está escrito. Nunca cite outro produto, bebida ou acompanhamento que não esteja na lista.',
+  '- "jaRecebeu" traz as últimas mensagens que este cliente recebeu: não repita o começo, a pergunta nem a ideia delas.',
+  '- "exemplos" são frases reais da equipe, só para você pegar o tom. Nunca copie uma frase delas.',
+  '- "recusas" são produtos que o cliente não quer: nunca cite. "ultimasMensagens" é a conversa recente: respeite o que ele disse.',
+  '',
+  'Fatos são do sistema, não seus',
+  '- Preço: nunca escreva valor, "R$", "reais", desconto, promoção, oferta, grátis, frete, entrega, pagamento. Se o produto tem "marcaPreco", você PODE informar o preço escrevendo a marca exatamente como veio, por exemplo: "O patinho moído está [preço]." ou "A picanha está por [preço]." O sistema troca a marca por algo como "R$ 72,90 o kg". Só existe a marca [preço], ela vale para o PRIMEIRO produto da lista e só pode ser usada quando esse for o único produto citado na mensagem. Sem "marcaPreco", não fale de quanto custa.',
+  '- Palavras que o sistema recusa (a mensagem é jogada fora): preço, valor, conta, quilo, kg, saindo, qualidade, melhor, garantir, leve, caro, kit, hora, horário e, fora do objetivo convite, casa. Escreva sem elas.',
+  '- Dia da semana: nunca escreva o nome de um dia, nem "amanhã", "ontem", "fim de semana" ou horário. Para falar do dia de hoje use as marcas [hoje] (vira "sexta", "sábado") ou [neste dia] (vira "nesta sexta", "neste sábado"). Exemplos: "[hoje] pede hambúrguer em casa." / "Vai querer o contrafilé [neste dia]?". Não use adjetivo colado na marca (nada de "excelente [hoje]").',
+  '- Nunca escreva número nenhum (nem por extenso), nem há quanto tempo o cliente comprou ou está sem comprar.',
+  '',
+  'O que o Rei do Gado nunca diz em mensagem automática',
+  '- Não ofereça separar, reservar, guardar ou deixar pronto. Não diga que chegou, que recebemos, que é fresco ou fresquinho, nem fale de preparo (moído, bifes, tiras, temperado).',
+  '- Não cobre a ausência do cliente (nada de "sumiu", "saudade", "faz tempo", "sentimos sua falta").',
+  '- Não use as frases gastas: "que tal", "hoje combina com", "também trabalhamos com", "almoço da semana", "passando para desejar".',
+  '- Não escreva o nome do cliente, do atendente nem da loja, nem cumprimento (bom dia, olá).',
+  '',
+  'Por objetivo',
+  '- repor: o cliente compra esse produto sempre e está na hora. Convide a pedir de novo. Pode citar até dois produtos da lista.',
+  '- voltar: o cliente não compra há algumas semanas. Retome a conversa com o produto que ele gosta; não peça nada além de uma resposta simples.',
+  '- apresentar: ele compra de outra linha; apresente UM produto da lista como dica.',
+  '- boasvindas: primeira compra; acolha e cite UM produto.',
+  '- convite: hambúrguer é vontade do dia. Dê vontade de fazer hambúrguer em casa hoje (a palavra "casa" pode); cite o hambúrguer da lista e, se houver, um complemento da lista.',
+  '- posvenda: ele comprou há poucos dias; pergunte o que achou do produto que levou, citando o nome do produto da lista. Não ofereça nada.',
+  '- Em todo objetivo, menos voltar, a mensagem precisa citar pelo menos um produto da lista.',
+  '',
+  'Responda só com o corpo da mensagem.'
+].join('\n');
+function limpar2_(it) {
+  var o = limpar_(it), s = function (v, n) { return String(v == null ? '' : v).replace(/R\$\s*[\d.,]+/gi, '').replace(/\d[\d\s().-]{6,}\d/g, '').slice(0, n || 80); };
+  o.abordagem = s(it.abordagemTxt, 220); o.comeco = s(it.comeco, 160); o.perfil = s(it.perfil, 80); o.tratamento = s(it.tratamento, 80);
+  o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && p.novo) q.novo = true; if (p && p.temPreco && String(p.marcaPreco || '') === '[preço]') q.marcaPreco = p.marcaPreco; return q; });
+  if (Array.isArray(o.jaRecebeu)) o.jaRecebeu = o.jaRecebeu.map(function (x) { return String(x).replace(/\[(valor|número)\]/g, '').replace(/\s+/g, ' ').trim(); });
+  delete o.diaHoje; delete o.diaHojeNome; delete o.diaHabitual; delete o.hojeEhODia; delete o.abId; delete o.loja; delete o.atendente; delete o.nome; // a IA não precisa (e assim não escreve) nome, loja nem dia
+  return o;
+}
+function modelos2_() { var a = prop_('MODELO2') || MODELO2_PADRAO, b = prop_('MODELO2_B') || MODELO2_B_PADRAO; return a === b ? [a] : [a, b]; }
+// corpo da chamada: Opus 5.5 não aceita desligar o pensamento nem temperature; a profundidade é o esforço. simples=true tira os campos opcionais (plano B contra 400).
+function corpo2_(modelo, ficha, simples) {
+  var o = corpoIA_(modelo, { max_tokens: 2500, system: simples ? MANUAL2 : [{ type: 'text', text: MANUAL2, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: JSON.stringify(ficha) }] });
+  if (!simples) o.output_config = { effort: prop_('ESFORCO2') || ESFORCO2_PADRAO };
+  return o;
+}
+function pedido2_(chave, modelo, ficha, simples) { return { url: 'https://api.anthropic.com/v1/messages', method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(corpo2_(modelo, ficha, simples)) }; }
+function textoDe2_(j) { if (!j || (j.stop_reason !== 'end_turn' && j.stop_reason !== 'stop_sequence')) return ''; /* recusa ou texto cortado (max_tokens) não serve */ var t = (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text || ''; }).join(' '); t = String(t).replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '').trim(); return t.length >= 8 && t.length <= 300 ? t : ''; }
+// uma rodada em paralelo; devolve {textos:{id:txt}, falta:[fichas], cod:{...}, fatal}
+function rodada2_(chave, modelo, fichas, simples, soma) {
+  var out = { textos: {}, falta: [], c400: 0, fatal: '' }, rs;
+  try { rs = UrlFetchApp.fetchAll(fichas.map(function (f) { return pedido2_(chave, modelo, f, simples); })); } catch (e) { console.error('redigir2 fetchAll', modelo, e && e.message); out.falta = fichas.slice(); return out; }
+  rs.forEach(function (r, i) {
+    var cod = 0, j = null; try { cod = r.getResponseCode(); j = JSON.parse(r.getContentText() || '{}'); } catch (e) { j = null; }
+    if (cod === 200) { var u = (j && j.usage) || {}; soma.e += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0); soma.c += u.cache_read_input_tokens || 0; soma.s += u.output_tokens || 0; var t = textoDe2_(j); if (t) { out.textos[fichas[i].id] = t; return; } }
+    else { console.error('redigir2', modelo, cod, String(r.getContentText()).slice(0, 200)); if (cod === 401 || cod === 403) out.fatal = 'IA respondeu ' + cod; if (cod === 400 || cod === 404) out.c400++; out.ult = 'IA respondeu ' + cod; }
+    out.falta.push(fichas[i]);
+  });
+  return out;
+}
+function somarTokens2_(soma, modelo) { try { var pr = PropertiesService.getScriptProperties(), k = 'tok2_' + hoje_(), a = {}; try { a = JSON.parse(pr.getProperty(k) || '{}'); } catch (e) { a = {}; } var m = a[modelo] || { e: 0, c: 0, s: 0, n: 0 }; m.e += soma.e; m.c += soma.c; m.s += soma.s; m.n += soma.n; a[modelo] = m; pr.setProperty(k, JSON.stringify(a)); } catch (e) { } }
+function redator2_(b, t) {
+  var n0 = 0, reservado = false, ate = Date.now() + 100000;
+  try {
+    var chave = prop_('ANTHROPIC_KEY');
+    var itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, MAX2_POR_CHAMADA).map(limpar2_).filter(function (x) { return x.id && !/[.#$\[\]\/]/.test(x.id); });
+    if (!itens.length) return json_({ ok: true, v: 2, textos: {}, uso: usoHoje_(t), limite: limiteDia_(t) });
+    n0 = itens.length; if (!reservar_(n0, t)) return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); reservado = true;
+    var ms = modelos2_(), textos = {}, modeloDe = {}, falta = itens, ult = 'a IA não devolveu texto que servisse', simples = false;
+    // principal: 2 rodadas (a 2ª só com o que faltou; se a 1ª deu 400 em tudo, tira os campos opcionais); depois o modelo reserva, 2 rodadas
+    for (var mi = 0; mi < ms.length && falta.length; mi++) {
+      simples = false;
+      for (var tent = 0; tent < 2 && falta.length; tent++) {
+        if (Date.now() > ate - 55000) break; /* não começa rodada depois de ~45 s: a Cesta espera 150 s */
+        if (tent) Utilities.sleep(1500);
+        var soma = { e: 0, c: 0, s: 0, n: falta.length }, r = rodada2_(chave, ms[mi], falta, simples, soma); somarTokens2_(soma, ms[mi]);
+        Object.keys(r.textos).forEach(function (id) { textos[id] = r.textos[id]; modeloDe[id] = ms[mi]; });
+        if (r.fatal) { devolver_(n0, t); return json_({ erro: r.fatal }); }
+        if (r.ult) ult = r.ult;
+        if (r.c400 && r.c400 === falta.length) { if (simples) { falta = r.falta; break; } simples = true; }
+        falta = r.falta;
+      }
+    }
+    var nT = Object.keys(textos).length; devolver_(n0 - nT, t);
+    if (!nT) { if (!t) alertar_('IA parada', 'O redator novo não conseguiu escrever (' + ult + ') às ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'HH:mm') + '. A Cesta tenta de novo em 2 minutos.'); return json_({ erro: /^IA respondeu/.test(ult) ? ult : 'IA fora do ar' }); }
+    var modelo = ms[0]; Object.keys(modeloDe).forEach(function (id) { if (modeloDe[id] !== ms[0]) modelo = modeloDe[id]; });
+    var raiz = b.raiz === RAIZ + '/teste' ? RAIZ + '/teste' : RAIZ, dia = String(b.dia || '');
+    if (dia === hoje_()) { try { var up = {}, emt = new Date().toISOString(); Object.keys(textos).forEach(function (id) { up[id] = { t: textos[id], em: emt, pc: 'script', m: modeloDe[id], v: 2 }; });
+      UrlFetchApp.fetch(DB + '/' + raiz + '/redacao/' + dia + '.json?access_token=' + ScriptApp.getOAuthToken(), { method: 'patch', contentType: 'application/json', payload: JSON.stringify(up), muteHttpExceptions: true }); } catch (x) { } }
+    return json_({ ok: true, v: 2, textos: textos, barrados: {}, uso: usoHoje_(t), limite: limiteDia_(t), modelo: modelo });
+  } catch (err) {
+    if (reservado) try { devolver_(n0, t); } catch (x) { }
+    console.error('redator2', err && err.message);
+    return json_({ erro: 'erro no script' });
+  }
+}
+// Para conferir pelo editor: escreve para um cliente de exemplo com o redator novo e mostra o texto, o modelo e os tokens (nunca a chave).
+function testarRedator2() {
+  var f = limpar2_({ id: 'teste_dia_repor', objetivo: 'repor', objetivoTxt: 'Hora de repor', linha: 'Dia a dia', perfil: 'cliente fiel, compra com frequência', tratamento: 'próximo e respeitoso', abordagemTxt: 'Lembre do produto de sempre e informe o preço com a marca [preço], em tom de serviço (sem chamar de oferta).', comeco: 'Comece a frase pelo nome do produto.', produtos: [{ nome: 'patinho moído', temPreco: true, marcaPreco: '[preço]' }, { nome: 'filé de frango' }], jaRecebeu: ['Vai precisar do patinho moído essa semana?'] });
+  modelos2_().forEach(function (m) { var soma = { e: 0, c: 0, s: 0, n: 1 }, r = rodada2_(prop_('ANTHROPIC_KEY'), m, [f], false, soma); console.log(m, '→', JSON.stringify(r.textos), r.ult || '', 'tokens', JSON.stringify(soma)); });
+  console.log('tokens de hoje:', prop_('tok2_' + hoje_()));
 }
 
 // Para conferir pelo editor (Executar → testarRedator): mostra se a chave está colada e o uso de hoje (não chama a IA).
