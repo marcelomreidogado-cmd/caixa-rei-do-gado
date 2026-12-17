@@ -319,6 +319,8 @@ var MANUAL2 = [
   '- Siga a "abordagem", o "comeco" e o "fecho" da ficha: eles foram escolhidos para este cliente e garantem que as mensagens do dia não fiquem iguais. Não troque o fecho pedido por outro.',
   '- Se a ficha trouxer "evitar", é o motivo pelo qual a sua mensagem anterior para este cliente foi recusada: escreva outra que não repita esse erro.',
   '- Só diga o que a ficha diz. Não invente para que o cliente usa o produto (marmita, almoço, jantar, churrasco, receita), nem o que ele gosta ou faz. Não diga que o produto é o favorito, o mais pedido, que os clientes têm gostado ou que está fazendo sucesso. Não elogie o produto com adjetivos (delicioso, macio, suculento, especial, caprichado).',
+  '- Fale simples e ao pé da letra, como um atendente falaria no balcão da loja. Nada de frase poética ou de efeito: o produto não "lembra" o cliente, não "pede", não "segue firme", não "ganha espaço", não "volta para a sua semana"; "lembrar deles é lembrar de você" e parecidas são proibidas. Não fale da última compra do cliente ("desde o último...").',
+  '- "Semana" só com produto da linha Dia a dia e nunca junto com [hoje] ou [neste dia] na mesma mensagem. Com Churrasco e Hambúrguer não escreva "semana".',
   '- Respeite a "linha": produto da linha Churrasco é para churrasco, nunca para o dia a dia; produto do Dia a dia nunca é para churrasco.',
   '- Cite só produtos da lista "produtos", com o nome exatamente como está escrito. Nunca cite outro produto, bebida ou acompanhamento que não esteja na lista.',
   '- "jaRecebeu" traz as últimas mensagens que este cliente recebeu: não repita o começo, a pergunta nem a ideia delas.',

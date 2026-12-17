@@ -31,11 +31,11 @@ function agPreco(x,loja){ if(!x||!loja) return null; var pk=x.chave||'', p=((S.m
   try{ if(typeof pdPreco==='function'){ var b=pdPreco(loja,p.cod); if(b&&b.p>0&&b.c>=2&&b.d&&dias(b.d,hoje())<=AG.DIAS_PRECO) return {v:b.p,txt:brl(b.p)+(b.un==='kg'?' o kg':b.un==='un'?' a unidade':'')}; } }catch(e){}
   return null; }
 /* abordagem e começo do cliente: sorteio por código (cliente + semana + objetivo), com peso; não repete a abordagem do último envio; sem preço confiável não cai em 'preco' */
-function agAbordagem(c,linha,obj,temPreco,nProd){ var ops=agPesos(obj).filter(function(a){ return (a.id!=='preco'||temPreco)&&((a.id!=='dupla'&&a.id!=='completo')||nProd>=2); }); if(!ops.length) return {id:'livre',txt:'',comeco:AG.COMECO[0]};
+function agAbordagem(c,linha,obj,temPreco,nProd){ var ops=agPesos(obj).filter(function(a){ return (a.id!=='preco'||temPreco)&&((a.id!=='dupla'&&a.id!=='completo')||nProd>=2)&&(a.id!=='semana'||linha==='dia'); }); /* 'semana' só no dia a dia: churrasco e hambúrguer não são 'da semana' */ if(!ops.length) return {id:'livre',txt:'',comeco:AG.COMECO[0]};
   var ult=''; try{ var h=contatosDe(c)[0]; ult=String((h&&h.abordagem)||'').replace(/^ag:/,'').split('/')[0]; }catch(e){}
   var ops2=ops.filter(function(a){ return a.id!==ult; }); if(ops2.length) ops=ops2;
   var tot=0; ops.forEach(function(a){ tot+=a.w; }); var r=(hashN(c.chave+'|'+agSemana()+'|'+linha+'|'+obj)%10000)/10000*tot, ac=0, ab=ops[ops.length-1]; for(var i=0;i<ops.length;i++){ ac+=ops[i].w; if(r<ac){ ab=ops[i]; break; } }
-  var cm=AG.COMECO[hashN('cm|'+c.chave+'|'+agSemana()+'|'+obj)%AG.COMECO.length]; if(ab.id==='pergunta') cm=AG.COMECO[1]; if(ab.id==='dia'&&cm[0]==='produto') cm=AG.COMECO[5];
+  var cm=AG.COMECO[hashN('cm|'+c.chave+'|'+agSemana()+'|'+obj)%AG.COMECO.length]; if(ab.id==='pergunta') cm=AG.COMECO[1]; if(ab.id==='dia'&&cm[0]==='produto') cm=AG.COMECO[5]; if(linha!=='dia'&&cm[0]==='voce') cm=AG.COMECO[3];
   return {id:ab.id,txt:ab.txt,comeco:cm}; }
 /* ficha: o que a IA precisa saber deste cliente além do pedido antigo (rdBrief). Nada de telefone, valor ou número de dias. */
 function agFicha(c,sg,linha,obj,brief){ var lj=sg.loja||c.loja||'', oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), pr=pode.map(function(x){ return agPreco(x,lj); }), ab=agAbordagem(c,linha,oA,!!pr[0],pode.length), wd=new Date().getDay();
