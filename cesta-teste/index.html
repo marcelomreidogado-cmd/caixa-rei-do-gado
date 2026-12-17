@@ -8820,7 +8820,7 @@ function agPreco(x,loja){ if(!x||!loja||x.semPreco) return null; var pk=x.chave|
   try{ if(typeof pdPreco==='function'){ var b=pdPreco(loja,p.cod); if(b&&b.p>0&&b.c>=2&&b.d&&dias(b.d,hoje())<=AGN.DIAS_PRECO) return {v:b.p,txt:(brl(b.p)+' '+agUn(p,b.un||'')).trim()}; } }catch(e){}
   return null; }
 /* abordagem e começo do cliente: sorteio por código (cliente + semana + objetivo), com peso; não repete a abordagem do último envio; sem preço confiável não cai em 'preco' */
-function agAbordagem(c,linha,obj,temPreco,nProd){ var ops=agPesos(obj).filter(function(a){ return (a.id!=='preco'||temPreco)&&((a.id!=='dupla'&&a.id!=='completo')||nProd>=2); }); if(!ops.length) return {id:'livre',txt:'',comeco:AGN.COMECO[0]};
+function agAbordagem(c,linha,obj,temPreco,nProd){ var ops=agPesos(obj).filter(function(a){ return (a.id!=='preco'||temPreco)&&((a.id!=='dupla'&&a.id!=='completo')||nProd>=2)&&(a.id!=='dupla'||!temPreco); }); if(!ops.length) return {id:'livre',txt:'',comeco:AGN.COMECO[0]};
   var ult=''; try{ var h=contatosDe(c)[0]; ult=String((h&&h.abordagem)||'').replace(/^ag:/,'').split('/')[0]; }catch(e){}
   var ops2=ops.filter(function(a){ return a.id!==ult; }); if(ops2.length) ops=ops2;
   var tot=0; ops.forEach(function(a){ tot+=a.w; }); var r=(hashN(c.chave+'|'+agSemana()+'|'+linha+'|'+obj)%10000)/10000*tot, ac=0, ab=ops[ops.length-1]; for(var i=0;i<ops.length;i++){ ac+=ops[i].w; if(r<ac){ ab=ops[i]; break; } }
