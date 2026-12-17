@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Encaixa o porteiro único (pt.js) numa cópia da Cesta. Uso: aplicar.py caminho/index.html [versão]
+Idempotente: se já estiver aplicado, troca o bloco pelo atual. Os ganchos são trechos exatos e únicos; se um sumir, para com erro."""
+import sys,re,os
+f=sys.argv[1]; d=os.path.dirname(os.path.abspath(__file__))+'/'
+s=open(f,encoding='utf-8').read(); js=open(d+'pt.js',encoding='utf-8').read().rstrip()+'\n'
+M0='/* >>> PORTEIRO (bloco) */\n'; M1='/* <<< PORTEIRO */\n'
+def um(a,b):
+    global s
+    if b in s: return
+    n=s.count(a)
+    if n!=1: raise SystemExit('gancho não encontrado ou repetido (%d): %s'%(n,a[:80]))
+    s=s.replace(a,b)
+if M0 in s: s=re.sub(re.escape(M0)+r'.*?'+re.escape(M1),lambda m:M0+js+M1,s,flags=re.S)
+else:
+    i=s.rfind('\ninit();\n})();'); assert i>0; s=s[:i+1]+M0+js+M1+s[i+1:]
+# 1. porta única: depois do revisor, o porteiro (tela, entrada da fila, saída da fila e envio 1 a 1)
+a="var rv=psRevisar(c,sg,msg); if(rv.length) return no('revisor','Revisor: '+rv.join('; '),{rv:rv}); }"
+um(a,a[:-1]+"/* porteiro */ var ptP=portaMsg(textoFinal(msg,sg),c,{sg:(!sg.editadoEquipe&&editadoPelaEquipe(sg,msg))?Object.assign({},sg,{editadoEquipe:true}):sg,ms:opt.data?dataLocal(opt.data).getTime()+12*3600e3:Date.now(),envio:!!opt.envio}); if(ptP) return no('porteiro','Porteiro: '+ptP.m,{grave:!!ptP.g}); }")
+# 2. lote: cliente repetido na mesma lista sai; erro de fato é contado para o freio
+um("var barradas=[], motivosB={}, foraT={}, exB=[], ehCampL=false; var base=lista.filter(function(c){ var g=fnSug(c); if(/^(camp|lista):/.test(g.campanha||'')) ehCampL=true; if(pendentesDe(c.chave)) return false;",
+   "var barradas=[], motivosB={}, foraT={}, exB=[], ehCampL=false, ptGr=[], ptVis={}; var base=lista.filter(function(c){ var g=fnSug(c); if(/^(camp|lista):/.test(g.campanha||'')) ehCampL=true; if(pendentesDe(c.chave)) return false; if(ptVis[c.chave]) return false; ptVis[c.chave]=1; /* porteiro: o mesmo cliente uma vez só por lote */")
+um("if(ps.ok) return true; /* v5.10: porta única */ if(ps.tipo!=='revisor'){",
+   "if(ps.ok) return true; /* v5.10: porta única */ if(ps.tipo==='porteiro'&&ps.grave){ ptGr.push({nome:c.nome,m:ps.motivo.replace(/^Porteiro: /,'')}); if(exB.length<3) exB.push('— '+c.nome+' ('+ps.motivo+'):\\n'+textoFinal(g.mensagem,g).split('\\n').filter(function(l){ return !/\\bSAIR\\b/.test(l); }).join(' / ')); } if(ps.tipo!=='revisor'){")
+# 2b. a conferência do dia da semana que já existia no lote (5.22.5) também conta para o freio quando o texto é do sistema
+um("foraT[mtD]=(foraT[mtD]||0)+1; return false; } }","if(ptSistema(g)) ptGr.push({nome:c.nome,m:mtD.replace(/ \\(prepare no dia\\)/,'')}); foraT[mtD]=(foraT[mtD]||0)+1; return false; } }")
+# 3. variedade dentro do lote e freio
+um("  var resumoB=Object.keys(motivosB).sort(",
+   "  var ptFora=portaLote(base,fnSug), ptNF=0; base=base.filter(function(c){ if(ptFora[c.chave]){ ptNF++; return false; } return true; }); if(ptNF) foraT['mesmo texto para mais de '+PT.IGUAL_LOTE+' clientes no mesmo lote']=ptNF;\n"
+   "  var ptPar=ehCampL||optL.seco?'':ptFreio(ptGr,lista.length,barradas.length); if(ptPar){ var ptLj=lojaL==='cada'?((lista[0]||{}).loja||''):lojaL; ptAlertaFreio(ptLj,ptPar,!!AUTO); var ptTx='O porteiro parou o lote: '+ptPar+'. Nada entrou na fila. O Marcelo foi avisado.'; avT(ptTx,'erro'); if(!AUTO){ try{ alert(ptTx+(exB.length?'\\n\\nExemplos:\\n\\n'+exB.join('\\n\\n'):'')); }catch(e){} } return {n:0,freio:true,barrados:barradas.length+ptGr.length,motivosB:'porteiro parou o lote: '+ptPar,fora:'porteiro parou o lote: '+ptPar}; }\n"
+   "  var resumoB=Object.keys(motivosB).sort(")
+# 4. id fixo por cliente e dia (dois cliques ou dois computadores no mesmo segundo = um item só)
+um(":chaveTempo(), it={st:'aguardando',ctx:optL.ctxDe?optL.ctxDe(c):(ctxQ||null),",
+   ":(ptIdFila(c,sg,optL.ctxDe?optL.ctxDe(c):ctxQ,dDe[c.chave]||hoje(),optL)||chaveTempo()), it={st:'aguardando',ctx:optL.ctxDe?optL.ctxDe(c):(ctxQ||null),")
+# 5. saída: erro de fato segurado na saída avisa o Marcelo
+um("      if(!psF.ok){ await filaConcluir(l,id,it,'pulado',psF.tipo==='sair'?",
+   "      if(!psF.ok&&psF.tipo==='porteiro'&&psF.grave) ptAlertaSaida(l,it.nome,psF.motivo.replace(/^Porteiro: /,''));\n      if(!psF.ok){ await filaConcluir(l,id,it,'pulado',psF.tipo==='sair'?")
+# 6. "Olá, tudo bem?" (texto da loja) não é nome de cliente: a conferência do nome na saída pulava a mensagem
+um("|PROF|PROFESSOR|PROFESSORA|MESTRE|AMIGO|AMIGA)$/.test(w)",
+   "|PROF|PROFESSOR|PROFESSORA|MESTRE|AMIGO|AMIGA|TUDO|BEM|BOM|BOA|DIA|TARDE|NOITE|PESSOAL|GENTE|FAMILIA|CLIENTE|CLIENTES|QUERIDO|QUERIDA|COMO|VAI|ESTA|VOCE|VOCES|AI|TODOS|TODAS)$/.test(w)")
+if len(sys.argv)>2:
+    s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
+open(f,'w',encoding='utf-8').write(s); print('ok',len(s))
