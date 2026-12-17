@@ -525,7 +525,7 @@ function conferencia_() {
   });
   // computadores com versão diferente da mais nova (vistos hoje)
   var pcs = fb_('get', 'computadores') || {}, vers = {}; Object.keys(pcs).forEach(function (k) { var p = pcs[k] || {}; if (String(p.em || '').slice(0, 10) === dia && p.versao) vers[p.versao] = (vers[p.versao] || 0) + 1; });
-  num.versoes = Object.keys(vers).map(function (k) { return [k, vers[k]]; }); // '5.22.5' tem ponto: lista var vs = Object.keys(vers).sort(function (a, b) { var x = a.split('.').map(Number), y = b.split('.').map(Number); for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
+  num.versoes = Object.keys(vers).map(function (k) { return [k, vers[k]]; }); /* '5.22.5' tem ponto: vai como lista */ var vs = Object.keys(vers).sort(function (a, b) { var x = a.split('.').map(Number), y = b.split('.').map(Number); for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
   if (vs.length > 1) prob.push('Há computador aberto hoje numa versão antiga da Cesta (' + vs.slice(0, -1).join(', ') + '): recarregue a página nesse computador.');
   var res = { dia: dia, em: agora.toISOString(), ok: !prob.length, problemas: prob, consertado: fez, numeros: num };
   fb_('put', 'conferencia/' + dia, res);
