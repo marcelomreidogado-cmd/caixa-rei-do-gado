@@ -520,11 +520,12 @@ function conferencia_() {
     var semComp = n.auto - n.comp; if (semComp >= 5 && n.autoFixo > semComp * 0.2) prob.push(l + ': ' + n.autoFixo + ' de ' + semComp + ' automáticas saíram no texto fixo (a IA não escreveu)' + ((ia[l] || {}).dia === dia && ia[l].erro ? ' · erro: ' + ia[l].erro : '') + '.');
     if (n.falhas) prob.push(l + ': ' + n.falhas + ' mensagens falharam ou ficaram para conferir no WhatsApp.');
     if (n.repetidas.length) prob.push(l + ': texto repetido 5 vezes ou mais hoje: ' + n.repetidas[0]);
+    n.motivos = Object.keys(n.motivos).map(function (k) { return [k, n.motivos[k]]; }); // o banco não aceita '.', '/', '#', '$', '[' e ']' em nome de campo: vai como lista
     num.lojas[l] = n;
   });
   // computadores com versão diferente da mais nova (vistos hoje)
   var pcs = fb_('get', 'computadores') || {}, vers = {}; Object.keys(pcs).forEach(function (k) { var p = pcs[k] || {}; if (String(p.em || '').slice(0, 10) === dia && p.versao) vers[p.versao] = (vers[p.versao] || 0) + 1; });
-  num.versoes = vers; var vs = Object.keys(vers).sort(function (a, b) { var x = a.split('.').map(Number), y = b.split('.').map(Number); for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
+  num.versoes = Object.keys(vers).map(function (k) { return [k, vers[k]]; }); // '5.22.5' tem ponto: lista var vs = Object.keys(vers).sort(function (a, b) { var x = a.split('.').map(Number), y = b.split('.').map(Number); for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
   if (vs.length > 1) prob.push('Há computador aberto hoje numa versão antiga da Cesta (' + vs.slice(0, -1).join(', ') + '): recarregue a página nesse computador.');
   var res = { dia: dia, em: agora.toISOString(), ok: !prob.length, problemas: prob, consertado: fez, numeros: num };
   fb_('put', 'conferencia/' + dia, res);
