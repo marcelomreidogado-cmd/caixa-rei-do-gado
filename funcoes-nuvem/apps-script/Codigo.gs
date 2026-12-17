@@ -223,7 +223,7 @@ function chamarIA_(chave, modelos, sistema, conteudo, maxTok, aceitar, ate) {
         if (tent) Utilities.sleep(2000);
         var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
           headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' },
-          payload: JSON.stringify({ model: modelos[m], thinking: { type: 'disabled' }, max_tokens: maxTok, system: sistema, messages: [{ role: 'user', content: conteudo }] }) });
+          payload: JSON.stringify(corpoIA_(modelos[m], { max_tokens: maxTok, system: sistema, messages: [{ role: 'user', content: conteudo }] })) });
         var cod = r.getResponseCode();
         if (cod !== 200) { ult = 'IA respondeu ' + cod; console.error('anthropic', modelos[m], cod, r.getContentText().slice(0, 300)); if (cod === 401 || cod === 403) return { ok: false, erro: ult }; if (cod === 400 || cod === 404) break; continue; }
         var j = JSON.parse(r.getContentText() || '{}'), txt = ((j.content || []).filter(function (c) { return c.type === 'text'; })[0] || {}).text || '';
@@ -467,7 +467,11 @@ function usuarios_(b) {
 function autorizarTudo() { ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL); console.log('permissões ok'); }
 
 // Para conferir pelo editor (Executar → testarIA): faz uma chamada mínima à IA e mostra o código e a resposta (não mostra a chave).
-function testarIA() { var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': prop_('ANTHROPIC_KEY'), 'anthropic-version': '2023-06-01' }, payload: JSON.stringify({ model: prop_('MODELO') || MODELO_PADRAO, thinking: { type: 'disabled' }, max_tokens: 20, system: 'Responda curto.', messages: [{ role: 'user', content: 'Diga ok' }] }) }); console.log('resposta', r.getResponseCode(), r.getContentText().slice(0, 400)); }
+function testarIA() { testarModelo_(prop_('MODELO') || MODELO_PADRAO); }
+function testarIA_B() { testarModelo_(prop_('MODELO_B') || 'claude-sonnet-5-5'); }
+/* Pensamento desligado do jeito que cada modelo aceita: Haiku = disabled; Sonnet 5.5 recusa disabled (400) e desliga com between_tools; outros = sem o campo. */
+function corpoIA_(modelo, c) { var o = { model: modelo }; if (/haiku/.test(modelo)) o.thinking = { type: 'disabled' }; else if (/sonnet-5-5/.test(modelo)) o.thinking = { type: 'between_tools' }; for (var k in c) o[k] = c[k]; return o; }
+function testarModelo_(m) { var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': prop_('ANTHROPIC_KEY'), 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(corpoIA_(m, { max_tokens: 20, system: 'Responda curto.', messages: [{ role: 'user', content: 'Diga ok' }] })) }); console.log('modelo', m); console.log('resposta', r.getResponseCode(), r.getContentText().slice(0, 400)); }
 
 // ======================= CONFERÊNCIA DIÁRIA (v5.22.5, 17/12/2026, aprovada pelo Marcelo) =======================
 // Roda sozinha todo dia às 18h45 (com os computadores das lojas ainda abertos para mandar o alerta) (gatilho de tempo criado por ligarConferencia()). Confere o dia do envio automático e da fila,
