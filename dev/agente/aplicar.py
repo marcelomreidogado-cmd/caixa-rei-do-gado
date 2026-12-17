@@ -49,13 +49,16 @@ um("return Object.assign({},sgm,{mensagem:txw}); },null,'1a1',{pausaOk:pzOk});",
 # ---------- redator novo (ag.js) ----------
 um("briefs.push(rdBrief(x.c,x.sg,x.linha,x.obj));","briefs.push(agBriefDe(x.c,x.sg,x.linha,x.obj));")
 um("j=await rdChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs});","j=await agChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs});")
-um("{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}","{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||'',v:j.v||null}")
+um("{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}","{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||'',v:j.v||null,ab:b.abId||null,tent:pv.tent||0}")
 um("function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim();",
-   "function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim(); var agM=agMarcas(corpo,c,sg,linha,obj); if(agM.erro) return no(agM.erro); corpo=agM.limpo; /* redator novo: marcas de preço e de dia */")
+   "function rdMontar(c,sg,linha,obj,corpo,v2){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim(); var agM=v2?agMarcas(corpo,c,sg,linha,obj):{tem:false,erro:'',limpo:corpo}; if(agM.erro) return no(agM.erro); corpo=agM.limpo; /* redator novo: marcas de preço e de dia */")
 um("var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel});",
    "var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;")
-um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj):(sg.abordagem||''),nVersoes:0,versao:0});")
+um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj,e):(sg.abordagem||''),nVersoes:0,versao:0});")
 um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')","apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')")
+# revisão da etapa 2: marcas só em texto do redator novo; reprovado pode ser pedido de novo 1 vez; salvar as Regras não apaga config/redator.v2
+um("var m=rdMontar(c,sg,linha,obj,e.t), out;","var m=rdMontar(c,sg,linha,obj,e.t,e.v===2), out; if(!m.ok&&e.v===2){ agReprovado(k,e,m.motivo); return Object.assign({},sg,{redator:'fixo',redBarrado:m.motivo}); }")
+um("return {ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; }","var rdF={ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; if(ant.v2&&typeof ant.v2==='object') rdF.v2=ant.v2; return rdF; }")
 if len(sys.argv)>2:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))

@@ -323,7 +323,8 @@ var MANUAL2 = [
   '- "recusas" são produtos que o cliente não quer: nunca cite. "ultimasMensagens" é a conversa recente: respeite o que ele disse.',
   '',
   'Fatos são do sistema, não seus',
-  '- Preço: nunca escreva valor, "R$", "reais", desconto, promoção, oferta, grátis, frete, entrega, pagamento. Se o produto tem "marcaPreco", você PODE informar o preço escrevendo a marca exatamente como veio, por exemplo: "O patinho moído está [preço]." ou "A picanha está saindo a [preço]." O sistema troca a marca por algo como "R$ 72,90 o kg". Sem "marcaPreco", não fale de preço.',
+  '- Preço: nunca escreva valor, "R$", "reais", desconto, promoção, oferta, grátis, frete, entrega, pagamento. Se o produto tem "marcaPreco", você PODE informar o preço escrevendo a marca exatamente como veio, por exemplo: "O patinho moído está [preço]." ou "A picanha está por [preço]." O sistema troca a marca por algo como "R$ 72,90 o kg". Só existe a marca [preço], ela vale para o PRIMEIRO produto da lista e só pode ser usada quando esse for o único produto citado na mensagem. Sem "marcaPreco", não fale de quanto custa.',
+  '- Palavras que o sistema recusa (a mensagem é jogada fora): preço, valor, conta, quilo, kg, saindo, qualidade, melhor, garantir, leve, caro, kit, hora, horário e, fora do objetivo convite, casa. Escreva sem elas.',
   '- Dia da semana: nunca escreva o nome de um dia, nem "amanhã", "ontem", "fim de semana" ou horário. Para falar do dia de hoje use as marcas [hoje] (vira "sexta", "sábado") ou [neste dia] (vira "nesta sexta", "neste sábado"). Exemplos: "[hoje] pede hambúrguer em casa." / "Vai querer o contrafilé [neste dia]?". Não use adjetivo colado na marca (nada de "excelente [hoje]").',
   '- Nunca escreva número nenhum (nem por extenso), nem há quanto tempo o cliente comprou ou está sem comprar.',
   '',
@@ -339,15 +340,17 @@ var MANUAL2 = [
   '- apresentar: ele compra de outra linha; apresente UM produto da lista como dica.',
   '- boasvindas: primeira compra; acolha e cite UM produto.',
   '- convite: hambúrguer é vontade do dia. Dê vontade de fazer hambúrguer em casa hoje (a palavra "casa" pode); cite o hambúrguer da lista e, se houver, um complemento da lista.',
-  '- posvenda: ele comprou há poucos dias; pergunte o que achou do que levou. Não ofereça nada.',
+  '- posvenda: ele comprou há poucos dias; pergunte o que achou do produto que levou, citando o nome do produto da lista. Não ofereça nada.',
+  '- Em todo objetivo, menos voltar, a mensagem precisa citar pelo menos um produto da lista.',
   '',
   'Responda só com o corpo da mensagem.'
 ].join('\n');
 function limpar2_(it) {
   var o = limpar_(it), s = function (v, n) { return String(v == null ? '' : v).replace(/R\$\s*[\d.,]+/gi, '').replace(/\d[\d\s().-]{6,}\d/g, '').slice(0, n || 80); };
   o.abordagem = s(it.abordagemTxt, 220); o.comeco = s(it.comeco, 160); o.perfil = s(it.perfil, 80); o.tratamento = s(it.tratamento, 80);
-  o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && p.novo) q.novo = true; if (p && p.temPreco && /^\[preço( 2)?\]$/.test(String(p.marcaPreco || ''))) q.marcaPreco = p.marcaPreco; return q; });
-  delete o.diaHoje; delete o.diaHojeNome; delete o.loja; delete o.atendente; delete o.nome; // a IA não precisa (e assim não escreve) nome, loja nem dia
+  o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && p.novo) q.novo = true; if (p && p.temPreco && String(p.marcaPreco || '') === '[preço]') q.marcaPreco = p.marcaPreco; return q; });
+  if (Array.isArray(o.jaRecebeu)) o.jaRecebeu = o.jaRecebeu.map(function (x) { return String(x).replace(/\[(valor|número)\]/g, '').replace(/\s+/g, ' ').trim(); });
+  delete o.diaHoje; delete o.diaHojeNome; delete o.diaHabitual; delete o.hojeEhODia; delete o.abId; delete o.loja; delete o.atendente; delete o.nome; // a IA não precisa (e assim não escreve) nome, loja nem dia
   return o;
 }
 function modelos2_() { var a = prop_('MODELO2') || MODELO2_PADRAO, b = prop_('MODELO2_B') || MODELO2_B_PADRAO; return a === b ? [a] : [a, b]; }
@@ -358,7 +361,7 @@ function corpo2_(modelo, ficha, simples) {
   return o;
 }
 function pedido2_(chave, modelo, ficha, simples) { return { url: 'https://api.anthropic.com/v1/messages', method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(corpo2_(modelo, ficha, simples)) }; }
-function textoDe2_(j) { if (!j || j.stop_reason === 'refusal') return ''; var t = (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text || ''; }).join(' '); t = String(t).replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '').trim(); return t.length >= 8 && t.length <= 300 ? t : ''; }
+function textoDe2_(j) { if (!j || (j.stop_reason !== 'end_turn' && j.stop_reason !== 'stop_sequence')) return ''; /* recusa ou texto cortado (max_tokens) não serve */ var t = (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text || ''; }).join(' '); t = String(t).replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '').trim(); return t.length >= 8 && t.length <= 300 ? t : ''; }
 // uma rodada em paralelo; devolve {textos:{id:txt}, falta:[fichas], cod:{...}, fatal}
 function rodada2_(chave, modelo, fichas, simples, soma) {
   var out = { textos: {}, falta: [], c400: 0, fatal: '' }, rs;
@@ -379,12 +382,12 @@ function redator2_(b, t) {
     var itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, MAX2_POR_CHAMADA).map(limpar2_).filter(function (x) { return x.id && !/[.#$\[\]\/]/.test(x.id); });
     if (!itens.length) return json_({ ok: true, v: 2, textos: {}, uso: usoHoje_(t), limite: limiteDia_(t) });
     n0 = itens.length; if (!reservar_(n0, t)) return json_({ erro: 'limite do dia', uso: usoHoje_(t), limite: limiteDia_(t) }); reservado = true;
-    var ms = modelos2_(), textos = {}, modeloDe = {}, falta = itens, ult = 'IA fora do ar', simples = false;
+    var ms = modelos2_(), textos = {}, modeloDe = {}, falta = itens, ult = 'a IA não devolveu texto que servisse', simples = false;
     // principal: 2 rodadas (a 2ª só com o que faltou; se a 1ª deu 400 em tudo, tira os campos opcionais); depois o modelo reserva, 2 rodadas
     for (var mi = 0; mi < ms.length && falta.length; mi++) {
       simples = false;
       for (var tent = 0; tent < 2 && falta.length; tent++) {
-        if (Date.now() > ate - 30000) break;
+        if (Date.now() > ate - 55000) break; /* não começa rodada depois de ~45 s: a Cesta espera 150 s */
         if (tent) Utilities.sleep(1500);
         var soma = { e: 0, c: 0, s: 0, n: falta.length }, r = rodada2_(chave, ms[mi], falta, simples, soma); somarTokens2_(soma, ms[mi]);
         Object.keys(r.textos).forEach(function (id) { textos[id] = r.textos[id]; modeloDe[id] = ms[mi]; });

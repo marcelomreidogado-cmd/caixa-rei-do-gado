@@ -9,7 +9,7 @@ const SCRIPT=/script\.google\.com\/macros/;
     if(b.acao==='status') out={ok:true,chave:true,uso:0,limite:100};
     else if(b.acao==='redigir2'&&velho) out={erro:'ação desconhecida'};
     else { const tx={}; (b.itens||[]).forEach((f,i)=>{ const p=(f.produtos||[])[0]||{}, nm=p.nome||'produto';
-        tx[f.id]= modo==='valor'?'O '+nm+' está R$ 50,00 o quilo. Vai querer?' : modo==='marca'?'O '+nm+' está com [desconto] hoje. Vai querer?' : modo==='dia'?'Quinta pede '+nm+'. Vai querer?' : modo==='preco2'?'Vai querer '+nm+'? Está [preço 2].'
+        tx[f.id]= modo==='valor'?'O '+nm+' está R$ 50,00 o quilo. Vai querer?' : modo==='marca'?'O '+nm+' está com [desconto] hoje. Vai querer?' : modo==='dia'?'Quinta pede '+nm+'. Vai querer?' : modo==='dois'?'O '+nm+' e '+(((f.produtos||[])[1]||{}).nome||'a alcatra em bife')+' estão por [preço]. Vai querer?' : modo==='inicio'?'[hoje] pede '+nm+'. Vai querer?' : modo==='marcaVelha'?'Vai querer '+nm+' [neste dia]?' : modo==='preco2'?'Vai querer '+nm+'? Está [preço 2].'
           : b.acao==='redigir2'?(p.marcaPreco?nm.charAt(0).toUpperCase()+nm.slice(1)+' está '+p.marcaPreco+'. Vai querer [neste dia]?':'Vai querer '+nm+' [neste dia]?') : 'Vai precisar de '+nm+' essa semana?'; });
       out={ok:true,v:b.acao==='redigir2'?2:undefined,textos:tx,barrados:{},uso:1,limite:100,modelo:b.acao==='redigir2'?'claude-opus-5-5':'claude-haiku-5-5'}; }
     r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(out)}); });
@@ -37,6 +37,19 @@ const SCRIPT=/script\.google\.com\/macros/;
   // 3. a IA escreve fato por conta própria = volta para o texto fixo
   for(const [md,nome] of [['valor','valor em reais escrito pela IA'],['marca','marca inventada'],['dia','dia da semana escrito pela IA (errado)'],['preco2','preço de produto que não foi citado']]){ modo=md; await prep(true); g=await gerar(6); ok(g.itens.length>=4&&g.itens.every(x=>x.red==='fixo'&&!/R\$ 50|\[|quinta/i.test(x.msg)),nome+': não passa, o cliente fica com o texto fixo ('+(g.itens[0]||{}).bar+')'); }
   modo='bom';
+  // 3b. achados da revisão independente
+  modo='dois'; chamadas.length=0; await prep(true); g=await gerar(12); const doisP=g.itens.filter(x=>/ e /.test(x.cache||'')||x.bar);
+  ok(g.itens.length>=4&&g.itens.every(x=>x.red==='fixo'&&!/R\$/.test(x.msg)),'preço com dois produtos citados: não sai (não dá para saber de qual é) ('+(g.itens[0]||{}).bar+')');
+  const rep=await pg.evaluate(()=>{ const A=window.__ag, ks=Object.keys(A.RD.d).filter(k=>A.RD.d[k]&&A.RD.d[k].x); return {n:ks.length,ex:A.RD.d[ks[0]]}; });
+  ok(rep.n>=4&&rep.ex.tent===1&&rep.ex.x==='vazio','texto reprovado sai do cache e pode ser pedido de novo uma vez ('+JSON.stringify(rep.ex)+')');
+  const nCh=chamadas.filter(x=>x.acao==='redigir2').length; g=await gerar(12); const rep2=await pg.evaluate(()=>{ const A=window.__ag, ks=Object.keys(A.RD.d).filter(k=>A.RD.d[k]&&A.RD.d[k].x); return {n:ks.length,bar:ks.filter(k=>A.RD.d[k].x==='barrado'&&A.RD.d[k].tent===2).length}; });
+  const nCh2=chamadas.filter(x=>x.acao==='redigir2').length; g=await gerar(12); const nCh3=chamadas.filter(x=>x.acao==='redigir2').length;
+  ok(nCh2>nCh&&rep2.bar===rep2.n&&nCh3===nCh2,'2ª reprovação: fica no texto fixo o dia todo e a IA não é paga de novo (chamadas '+nCh+' → '+nCh2+' → '+nCh3+'; barrados '+rep2.bar+' de '+rep2.n+')');
+  modo='inicio'; await prep(true); g=await gerar(6); ok(g.itens.length>=4&&g.itens.every(x=>x.red==='ia'&&/😊 Quarta pede|! Quarta pede|\nQuarta pede/.test(x.msg)),'marca no começo do corpo sai com maiúscula, mesmo depois do emoji ('+(g.itens[0]||{}).msg+' | '+(g.itens[0]||{}).bar+')');
+  modo='marcaVelha'; await prep(false); g=await gerar(6); ok(g.itens.length>=4&&g.itens.every(x=>x.red==='fixo'),'redator novo desligado: marca no texto da IA antiga continua barrada, como antes ('+(g.itens[0]||{}).bar+')');
+  modo='bom'; const frm=await pg.evaluate(async()=>{ const P=window.__pt; P.S.cfg.redator={ligado:true,lojas:{CORONEL:true},v2:{lojas:{CORONEL:true},pesos:{repor:{preco:5}}}}; await window.__irTab('ajustes'); await new Promise(r=>setTimeout(r,50)); const el=document.querySelector('#rdLojas'); const f=window.__ag.rdLerForm(); return {tem:!!el,f:f}; });
+  for(let i=0;i<5;i++){ await pg.clock.runFor(500); }
+  ok(!frm.tem||(frm.f&&frm.f.v2&&frm.f.v2.pesos.repor.preco===5),'salvar as Regras não apaga a ligação nem os pesos do redator novo ('+JSON.stringify(frm).slice(0,200)+')');
   // 4. script antigo publicado (não conhece redigir2): cai no redator antigo sem pausar
   velho=true; chamadas.length=0; await prep(true); g=await gerar(6); c0=chamadas.filter(x=>x.acao!=='status');
   ok(c0.length===2&&c0[0].acao==='redigir2'&&c0[1].acao==='redigir'&&!g.pausa&&g.itens.every(x=>x.red==='ia'),'script antigo: tenta o novo, cai no antigo e não pausa ('+c0.map(x=>x.acao).join(',')+'; pausa "'+g.pausa+'" '+JSON.stringify(g.itens.filter(x=>x.red!=='ia').map(x=>[x.nome,x.red,x.bar,x.cache])).slice(0,400)+')'); velho=false;
