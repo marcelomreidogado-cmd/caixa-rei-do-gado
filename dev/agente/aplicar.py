@@ -71,6 +71,8 @@ um("ent=[], visN={}, nMax=obj==='apresentar'?3:1;","ent=[], visN={}, nMaxE=obj==
 # Marcelo 17/12 (tarde): o nome tem de ser o do subproduto que o cliente compra, porque o preço é de cada um (patinho em peça 69,90 x moído 72,90 x estrogonofe 74,90)
 um("'PATINHO PECA':'patinho'","'PATINHO PECA':'patinho em peça','PATINHO HB':'patinho para hambúrguer'")
 um("'ALCATRA PECA':'alcatra'","'ALCATRA PECA':'alcatra em peça'")
+# patinho/frango para hambúrguer (PATINHO HB, vendido por kg) é da linha Hambúrguer, como o motor já trata (hbRotina); antes a conferência de linha barrava a própria oferta
+um("var n=rgNorm(q.nome), L=linhaDe(q.chave,q.nome); if(/CARVAO/.test(n)) return '';","var n=rgNorm(q.nome), L=linhaDe(q.chave,q.nome); if(/CARVAO/.test(n)) return ''; if(hbRotina(q.nome)) return 'hamb';")
 # churrasco não tem "repor": o cartão chama Convite para o churrasco
 um("l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':","l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':l==='churrasco'&&o==='repor'?'Churrasco · Convite para o churrasco':")
 if len(sys.argv)>2:
