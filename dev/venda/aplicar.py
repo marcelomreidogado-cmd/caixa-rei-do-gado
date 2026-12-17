@@ -33,7 +33,8 @@ um("""if(c.avulso) return '<div class="cv-r">'+reclBloco(t)+'<div class="as-h">"
 um("""  return '<div class="cv-r">'+reclBloco(t)+'<div class="as-h"><div class="av g\"""","""  return '<div class="cv-r">'+reclBloco(t)+pdBloco(t)+'<div class="as-h"><div class="av g\"""")
 um("  try{ reclVerMsgs(c,novos); }catch(e){}","  try{ reclVerMsgs(c,novos); }catch(e){} try{ opVerMsgs(c,novos); }catch(e){}")
 um("  else if(e.t==='entrada'){ nvAgendar(e.loja); }","  else if(e.t==='entrada'){ nvAgendar(e.loja); }\n  else if(e.t==='ped'||e.t==='op'){ await pdEvento(e); }")
-um("Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar()])","Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar(),pdCarregar()])")
+s=s.replace("Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar(),pdCarregar()])","Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar()])")  # 5.23.0 antiga: pdCarregar esperava junto
+um("Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar()])","Promise.all([ncCarregar(),avulsosCarregar(),reclCarregar(),(pdCarregar(),null)])")
 # painel
 um("  return cab+pnAtencao(R)+kp+","  return cab+pnAtencao(R)+pdPainelBloco()+kp+")
 um("forEach(function(x){ it.push(pnRcItem(x)); });","forEach(function(x){ it.push(pnRcItem(x)); }); pdAtencaoItens().forEach(function(x){ it.push(x); });")
