@@ -5571,7 +5571,7 @@ var LINHAS_MSG={dia:{nome:'Dia a dia',ico:'🥩'},churrasco:{nome:'Churrasco',ic
 var CL={nov:{},novV:'',cliL:{}};
 /* linha da mensagem de um produto; acompanhamento "dos dois" (batata, molho, bacon) herda a linha da carne com que vai (com) */
 function linhaMsgDe(prod,com){ var q=ofProduto(prod); if(!q||!q.nome) return ''; var inf=infoOferta(prod); if(inf.papel==='nunca') return '';
-  var n=rgNorm(q.nome), L=linhaDe(q.chave,q.nome); if(/CARVAO/.test(n)) return '';
+  var n=rgNorm(q.nome), L=linhaDe(q.chave,q.nome); if(/CARVAO/.test(n)) return ''; if(hbRotina(q.nome)) return 'hamb';
   if(/\bFRALD(A|INHA)\b/.test(n)&&!/^(HB|HAMB\w*)\b/.test(n)) return /PARA HAMB|\bP HAMB/.test(n)?'hamb':'churrasco'; /* Marcelo, 27/11: fraldinha (FRALDA RED…) = só Churrasco; fralda para hambúrguer (o cliente pede para moer o burger) = Hambúrguer. HB FRALDINHA é hambúrguer (não muda) */
   if((com==='dia'||com==='churrasco')&&RE_DUAS_LINHAS.test(n)&&inf.papel==='principal') return com; /* Task 3b (Marcelo, 26/11): kafta vale nas duas linhas */
   if(inf.ctx==='hb'||L==='Hambúrguer') return 'hamb';
@@ -8798,10 +8798,10 @@ var AG={DIAS_PRECO:14,
   /* jeito de começar: sorteado por código junto com a abordagem; a IA não escolhe */
   COMECO:[['produto','Comece a frase pelo nome do produto.'],['pergunta','Comece direto com a pergunta.'],['lembrei','Comece dizendo em poucas palavras que lembrou dele, sem frase de efeito.'],['direto','Comece direto no assunto, sem introdução e sem dizer que veio falar ou escrever.'],['afirmacao','Comece com uma afirmação curta sobre o produto e só depois pergunte.'],['convite','Comece com um convite simples.'],['curto','Faça a mensagem mais curta que conseguir, em uma frase só.']],
   /* jeito de terminar: também sorteado por código, para o lote não fechar tudo com a mesma pergunta */
-  FECHO:{ padrao:[['anotar','Termine perguntando se pode anotar o pedido dele.'],['vai','Termine perguntando se ele vai querer nesta semana.'],['responder','Termine dizendo, com as suas palavras, que basta responder por aqui. Sem pergunta e sem a palavra "mensagem".'],['sim','Termine com uma pergunta de sim ou não, bem curta, sem a palavra "pedido".'],['disposicao','Termine dizendo, com as suas palavras, que é só chamar quando quiser. Sem pergunta.']],
-    churrasco:[['anotar','Termine perguntando se pode anotar o pedido dele.'],['vai','Termine perguntando se ele vai querer para o churrasco.'],['chamar','Termine dizendo que é só chamar por aqui. Sem pergunta.'],['sim','Termine com uma pergunta de sim ou não, bem curta, sem a palavra "pedido".'],['responder','Termine dizendo, com as suas palavras, que basta responder por aqui. Sem pergunta e sem a palavra "mensagem".']],
-    convite:[['vai','Termine perguntando se ele vai querer hoje.'],['anotar','Termine perguntando se pode anotar o pedido dele.'],['responder','Termine dizendo, com as suas palavras, que basta responder por aqui. Sem pergunta e sem a palavra "mensagem".']],
-    voltar:[['vai','Termine perguntando se ele vai querer nesta semana.'],['sim','Termine com uma pergunta de sim ou não, bem curta.'],['chamar','Termine dizendo que é só chamar por aqui quando quiser. Sem pergunta.'],['responder','Termine dizendo que basta responder por aqui. Sem pergunta.']],
+  FECHO:{ padrao:[['anotar','Termine perguntando se pode anotar o pedido dele.'],['vai','Termine perguntando se ele vai querer nesta semana.'],['sim','Termine com uma pergunta de sim ou não, bem curta, sem a palavra "pedido".'],['denovo','Termine perguntando se ele quer de novo. Não escreva "responder por aqui" nem "chamar".'],['responder','Termine dizendo, com as suas palavras, que basta responder por aqui. Sem pergunta e sem a palavra "mensagem".']],
+    churrasco:[['anotar','Termine perguntando se pode anotar o pedido dele.'],['vai','Termine perguntando se ele vai querer para o churrasco.'],['sim','Termine com uma pergunta de sim ou não, bem curta, sem a palavra "pedido".'],['ter','Termine perguntando se vai ter churrasco.'],['chamar','Termine dizendo que é só chamar por aqui. Sem pergunta.']],
+    convite:[['vai','Termine perguntando se ele vai querer hoje.'],['anotar','Termine perguntando se pode anotar o pedido dele.'],['sim','Termine com uma pergunta de sim ou não, bem curta.'],['responder','Termine dizendo, com as suas palavras, que basta responder por aqui. Sem pergunta e sem a palavra "mensagem".']],
+    voltar:[['vai','Termine perguntando se ele vai querer nesta semana.'],['sim','Termine com uma pergunta de sim ou não, bem curta.'],['denovo','Termine perguntando se ele quer de novo.'],['anotar','Termine perguntando se pode anotar para ele.'],['chamar','Termine dizendo que é só chamar por aqui quando quiser. Sem pergunta.']],
     posvenda:[['gostou','Termine perguntando se ele gostou.'],['como','Termine perguntando como ficou.']] } };
 /* Marcelo 17/12: repor é só do Dia a dia. Quem compra churrasco recebe convite para o churrasco (mesmo público e mesmas travas do motor). */
 function agObj(linha,oA){ return linha==='churrasco'&&oA==='repor'?'churrasco':oA; }
@@ -8822,7 +8822,7 @@ function agAbordagem(c,linha,obj,temPreco,nProd){ var ops=agPesos(obj).filter(fu
   var ult=''; try{ var h=contatosDe(c)[0]; ult=String((h&&h.abordagem)||'').replace(/^ag:/,'').split('/')[0]; }catch(e){}
   var ops2=ops.filter(function(a){ return a.id!==ult; }); if(ops2.length) ops=ops2;
   var tot=0; ops.forEach(function(a){ tot+=a.w; }); var r=(hashN(c.chave+'|'+agSemana()+'|'+linha+'|'+obj)%10000)/10000*tot, ac=0, ab=ops[ops.length-1]; for(var i=0;i<ops.length;i++){ ac+=ops[i].w; if(r<ac){ ab=ops[i]; break; } }
-  var cm=AG.COMECO[hashN('cm|'+c.chave+'|'+agSemana()+'|'+obj)%AG.COMECO.length]; if(ab.id==='pergunta') cm=AG.COMECO[1]; if(ab.id==='dia'&&cm[0]==='produto') cm=AG.COMECO[3];
+  var cm=AG.COMECO[hashN('cm|'+c.chave+'|'+agSemana()+'|'+obj)%AG.COMECO.length]; if(ab.id==='pergunta') cm=AG.COMECO[1]; if(ab.id==='dia'&&cm[0]==='produto') cm=AG.COMECO[3]; if(cm[0]==='lembrei'&&!agLembreiOk(c)) cm=AG.COMECO[3];
   return {id:ab.id,txt:ab.txt,comeco:cm}; }
 /* ficha: o que a IA precisa saber deste cliente além do pedido antigo (rdBrief). Nada de telefone, valor ou número de dias. */
 function agFicha(c,sg,linha,obj,brief){ var lj=sg.loja||c.loja||'', oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), pr=pode.map(function(x){ return agPreco(x,lj); }), oB=agObj(linha,oA), ab=agAbordagem(c,linha,oB,!!pr[0],pode.length), wd=new Date().getDay();
@@ -8834,6 +8834,8 @@ function agFicha(c,sg,linha,obj,brief){ var lj=sg.loja||c.loja||'', oA=rdObjEf(s
 /* Marcelo 17/12 (tarde): "estamos repetindo muito o de sempre": só 1 em cada 4 clientes na semana pode receber "de sempre" (e uma vez só); a regra é conferida no texto, não fica só no pedido à IA */
 function agSempreOk(c){ return hashN('ds|'+c.chave+'|'+agSemana())%4===0; }
 /* com preço confiável a mensagem leva o preço, menos na abordagem de dois produtos (o preço só pode acompanhar um produto) */
+/* coordenação 17/12: "basta responder por aqui" e "lembrei de você" repetiam no lote: só para quem foi sorteado (fecho responder/chamar = 1 em 5; lembrei = 1 em 12), conferido no texto */
+function agLembreiOk(c){ return hashN('lb|'+c.chave+'|'+agSemana())%12===0; }
 function agPrecoObrig(p0,abId,obj){ return !!p0&&abId!=='dupla'&&abId!=='completo'&&obj!=='posvenda'; }
 /* 1 em cada 3 clientes na semana recebe "Olá, nome!" no lugar de "Bom dia, nome!" (as conferências da fila já conhecem as duas formas) */
 function agSaud(c){ return hashN('sd|'+c.chave+'|'+agSemana())%3===0?{saud:'Olá'}:null; }
@@ -8843,6 +8845,8 @@ function agExtra(corpo,c,sg,linha,obj,sel,agM){ var N=rdN(corpo), i, x;
   for(i=0;i<(sel||[]).length;i++){ x=sel[i]; var q=rdN(x.nome||''); if(q.length>3&&N.indexOf(q)<0) return 'nome do produto incompleto (escreva "'+x.nome+'")'; }
   var ns=(N.match(/ SEMPRE /g)||[]).length; if(ns&&!agSempreOk(c)) return 'usa "sempre" (este cliente não recebe "de sempre" nesta semana)'; if(ns>1) return '"sempre" repetido';
   if(linha==='churrasco'){ var mc=/ (REPOR|REPOSICAO|REPONHA|SEMANA|DE SEMPRE|DIA A DIA|ACABANDO|ACABOU) /.exec(N); if(mc) return 'churrasco falando de repor ou semana ('+mc[1].toLowerCase()+'): churrasco é convite'; }
+  var fcI=agFecho(c,agObj(linha,rdObjEf(sg,obj)))[0]; if(fcI!=='responder'&&fcI!=='chamar'&&/ (RESPONDER|CHAMAR|FALAR) (POR |ME )?(AQUI|AQUI)| ME CHAMAR | SO CHAMAR | SO RESPONDER | BASTA RESPONDER /.test(N)) return 'fecho repetido ("responder/chamar por aqui" não é o fecho deste cliente): termine como o fecho da ficha pede';
+  if(/ LEMBREI DE (VOCE|VC) /.test(N)&&!agLembreiOk(c)) return '"lembrei de você" repetido no lote: comece como a ficha pede';
   if(/ (ANOTAD[OA]S?|(VOCE|VC) PODE (CONTAR|ENCONTRAR|CONHECER|PEDIR|FAZER)|(VOCE|VC) ENCONTRA) /.test(N)) return 'frase torta ("está anotado", "você pode contar com"): diga o produto, o preço e pergunte';
   if(/ (COMO (VOCE|VC) (TEM PASSADO|ESTA|VAI)|COMO TEM PASSADO|TUDO (TRANQUILO|BEM|CERTO|EM ORDEM|BOM)|ESPERO QUE|DESDE (O|A) ULTIM[OA]) /.test(N)) return 'pergunta como o cliente está (toda mensagem vende: produto e chamada)';
   try{ var lj=sg.loja||c.loja||'', oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), p0=agPreco(pode[0],lj), ab=agAbordagem(c,linha,agObj(linha,oA),!!p0,pode.length);
@@ -8866,7 +8870,7 @@ async function agChamar(p){ var novo=p.itens.length&&p.itens.every(function(b){ 
   var j=await rdChamar(Object.assign({},p,{acao:'redigir2'})); if(j&&/a[çc][ãa]o desconhecida/i.test(String(j.erro||''))){ AG.velho=Date.now(); return rdChamar(p); } return j; }
 /* texto do redator novo reprovado pelas regras da Cesta: sai do cache (não conta como "escrito pela IA") e pode ser pedido de novo UMA vez no dia; na 2ª reprovação fica no texto fixo */
 function agReprovado(k,e,mot){ try{ var dia=rdDia(), n=(+e.tent||0)+1, v={x:n>=2?'barrado':'vazio',mot:String(mot||'').slice(0,120),em:new Date().toISOString(),pc:String((S.sync&&S.sync.computador)||'').slice(0,40),tent:n,ate:0,v:2}; RD.d[k]=v; delete RD.pend[k]; RD.ver++; if(syncAtivo()) fb('PUT','redacao/'+dia+'/'+k,v).catch(function(){}); }catch(x){} }
-if(window.AMB_TESTE) window.__ag={agObj:agObj,agUn:agUn,fem:fem,AG:AG,agLigado:agLigado,agPreco:agPreco,agAbordagem:agAbordagem,agFicha:agFicha,agFecho:agFecho,agMarcas:agMarcas,agResolver:agResolver,rdBrief:rdBrief,rdMontar:rdMontar,rdGerar:rdGerar,rdAplicar:rdAplicar,rdProdutos:rdProdutos,RD:RD,sgReconq:sgReconq,rdChave:rdChave,agAbId:agAbId,agBriefDe:agBriefDe,rdComparacao:rdComparacao,agReprovado:agReprovado,rdLerForm:rdLerForm,agExtra:agExtra,agSempreOk:agSempreOk,agSaud:agSaud,agPrecoObrig:agPrecoObrig};
+if(window.AMB_TESTE) window.__ag={agObj:agObj,agUn:agUn,fem:fem,AG:AG,agLigado:agLigado,agPreco:agPreco,agAbordagem:agAbordagem,agFicha:agFicha,agFecho:agFecho,agMarcas:agMarcas,agResolver:agResolver,rdBrief:rdBrief,rdMontar:rdMontar,rdGerar:rdGerar,rdAplicar:rdAplicar,rdProdutos:rdProdutos,RD:RD,sgReconq:sgReconq,rdChave:rdChave,agAbId:agAbId,agBriefDe:agBriefDe,rdComparacao:rdComparacao,agReprovado:agReprovado,rdLerForm:rdLerForm,agExtra:agExtra,agSempreOk:agSempreOk,agSaud:agSaud,agPrecoObrig:agPrecoObrig,agLembreiOk:agLembreiOk,linhaMsgDe:linhaMsgDe,outraLinhaMsg:outraLinhaMsg};
 /* <<< PORTEIRO */
 init();
 })();

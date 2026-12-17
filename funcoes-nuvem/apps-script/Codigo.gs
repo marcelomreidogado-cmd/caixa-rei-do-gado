@@ -323,6 +323,7 @@ var MANUAL2 = [
   '- Cada produto traz "artigo" (o ou a): use sempre esse gênero ("o copalombo", "do copalombo"), nunca o outro.',
   '- Toda mensagem é de venda: produto, preço quando houver e uma chamada simples para o cliente responder. Nada de frase só de carinho ("com todo o carinho", "estamos aqui para você", "desejo uma ótima semana", "só para você ficar sabendo"). O produto não "lembra" o cliente, não "pede", não "segue firme", não "ganha espaço".',
   '- Se a ficha trouxer "precoObrig": true, a mensagem TEM de informar o preço com a marca [preço]. Sem "precoObrig", não fale de quanto custa.',
+  '- "Basta responder por aqui", "é só responder" e "é só chamar" só quando o "fecho" pedir exatamente isso. "Lembrei de você" só quando o "comeco" pedir. Fora disso a mensagem é recusada.',
   '- Nunca diga que o pedido "está anotado" (ninguém pediu ainda) e não use "você pode contar com", "você encontra", "você pode conhecer", "você pode pedir". Diga o produto, o preço e pergunte.',
   '- Nunca pergunte como o cliente está ou tem passado ("como você tem passado", "tudo tranquilo por aí", "espero que esteja bem"). Vá direto ao produto.',
   '- A palavra "sempre" ("de sempre", "como sempre", "sempre compra") só pode aparecer se o "comeco" da ficha disser que pode, e uma vez só. Sem essa permissão, escreva sem ela: "Posso anotar o seu filé mignon para esta semana?".',
