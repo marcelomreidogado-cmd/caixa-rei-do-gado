@@ -53,7 +53,9 @@ um("{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}","{t:String(t).
 um("function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim();",
    "function rdMontar(c,sg,linha,obj,corpo,v2){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim(); var agM=v2?agMarcas(corpo,c,sg,linha,obj):{tem:false,erro:'',limpo:corpo}; if(agM.erro) return no(agM.erro); corpo=agM.limpo; /* redator novo: marcas de preço e de dia */")
 um("var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel});",
-   "var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;")
+   "var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia',vars:v2?agSaud(c):null}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;")
+um("var oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), sel=[], mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); if(mot) return no(mot);",
+   "var oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), sel=[], mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); if(mot) return no(mot); if(v2){ var mX=agExtra(corpo,c,sg,linha,obj,sel,agM); if(mX) return no(mX); } /* regras só do redator novo */")
 um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj,e):(sg.abordagem||''),nVersoes:0,versao:0});")
 um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')","apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')")
 # revisão da etapa 2: marcas só em texto do redator novo; reprovado pode ser pedido de novo 1 vez; salvar as Regras não apaga config/redator.v2
