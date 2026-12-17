@@ -320,6 +320,8 @@ var MANUAL2 = [
   '- Se a ficha trouxer "evitar", é o motivo pelo qual a sua mensagem anterior para este cliente foi recusada: escreva outra que não repita esse erro.',
   '- Só diga o que a ficha diz. Não invente para que o cliente usa o produto (marmita, almoço, jantar, churrasco, receita), nem o que ele gosta ou faz. Não diga que o produto é o favorito, o mais pedido, que os clientes têm gostado ou que está fazendo sucesso. Não elogie o produto com adjetivos (delicioso, macio, suculento, especial, caprichado).',
   '- Respeite a "linha": produto da linha Churrasco é para churrasco, nunca para o dia a dia; produto do Dia a dia nunca é para churrasco.',
+  '- Cada produto traz "artigo" (o ou a): use sempre esse gênero ("o copalombo", "do copalombo"), nunca o outro.',
+  '- Frase simples, de balcão de açougue. Nada de frase de efeito ou poética ("lembrar deles é lembrar de você"), nada de "para a sua semana" e nada de "desde o último" ou "desde a última".',
   '- Cite só produtos da lista "produtos", com o nome exatamente como está escrito. Nunca cite outro produto, bebida ou acompanhamento que não esteja na lista.',
   '- "jaRecebeu" traz as últimas mensagens que este cliente recebeu: não repita o começo, a pergunta nem a ideia delas.',
   '- "exemplos" são frases reais da equipe, só para você pegar o tom. Nunca copie uma frase delas.',
@@ -342,6 +344,7 @@ var MANUAL2 = [
   '- voltar: o cliente não compra há algumas semanas. Retome a conversa com o produto que ele gosta; não ofereça, não fale em pedido, levar, mandar ou encomendar, e não peça nada além de uma resposta simples.',
   '- apresentar: ele compra de outra linha; apresente UM produto da lista como dica.',
   '- boasvindas: primeira compra; acolha e cite UM produto.',
+  '- churrasco: convite para o churrasco. O cliente costuma levar esse produto para churrasco: convide ao churrasco citando o produto (a palavra "churrasco" pode). Não é repor: nunca diga semana, de sempre, repor, acabando nem dia a dia. Pode citar até dois produtos da lista.',
   '- convite: hambúrguer é vontade do dia. Dê vontade de fazer hambúrguer em casa hoje (a palavra "casa" pode); cite o hambúrguer da lista e, se houver, um complemento da lista.',
   '- posvenda: ele comprou há poucos dias; pergunte o que achou do produto que levou, citando o nome do produto da lista. Não ofereça nada.',
   '- Em todo objetivo, menos voltar, a mensagem precisa citar pelo menos um produto da lista.',
@@ -351,7 +354,7 @@ var MANUAL2 = [
 function limpar2_(it) {
   var o = limpar_(it), s = function (v, n) { return String(v == null ? '' : v).replace(/R\$\s*[\d.,]+/gi, '').replace(/\d[\d\s().-]{6,}\d/g, '').slice(0, n || 80); };
   o.abordagem = s(it.abordagemTxt, 220); o.comeco = s(it.comeco, 160); o.fecho = s(it.fecho, 160); if (it.evitar) o.evitar = s(it.evitar, 120); o.perfil = s(it.perfil, 80); o.tratamento = s(it.tratamento, 80);
-  o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && p.novo) q.novo = true; if (p && p.temPreco && String(p.marcaPreco || '') === '[preço]') q.marcaPreco = p.marcaPreco; return q; });
+  o.produtos = (Array.isArray(it.produtos) ? it.produtos : []).slice(0, 3).map(function (p) { var q = { nome: s(p && p.nome, 50) }; if (p && (p.artigo === 'o' || p.artigo === 'a')) q.artigo = p.artigo; if (p && p.novo) q.novo = true; if (p && p.temPreco && String(p.marcaPreco || '') === '[preço]') q.marcaPreco = p.marcaPreco; return q; });
   if (Array.isArray(o.jaRecebeu)) o.jaRecebeu = o.jaRecebeu.map(function (x) { return String(x).replace(/\[(valor|número)\]/g, '').replace(/\s+/g, ' ').trim(); });
   delete o.diaHoje; delete o.diaHojeNome; delete o.diaHabitual; delete o.hojeEhODia; delete o.abId; delete o.loja; delete o.atendente; delete o.nome; // a IA não precisa (e assim não escreve) nome, loja nem dia
   return o;

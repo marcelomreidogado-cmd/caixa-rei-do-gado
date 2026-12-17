@@ -399,6 +399,15 @@ Valem para Hoje, Sugestões, Recompra, Reconquista, Campanhas (inclusive Boas-vi
   - **Atenção:** `RD_COND`/`RD_FRESC` recusam palavras comuns (casa fora do convite, preço, conta, saindo, melhor, qualidade…); o manual da IA avisa. Medir a taxa de reprovação com a IA real antes de ligar.
   - Revisões independentes: etapa 1 (1 grave + 4 importantes) e etapa 2 (0 graves, 5 importantes), corrigidos. Pendentes leves: lote manual `M_` sai depois do automático; preço só é visto com "R$"; kit sem conferência; 429 sem ler `retry-after`.
   - **Não testado:** API real com Opus 5.5, custo real, base real no Mac, login de loja, Safari/iOS. Faltam: prova das 40 mensagens (etapa 3), ligar uma loja (4), aprendizado noturno por R$ (5).
+- **v5.24.1 (17/12/2026) — ajustes do Marcelo depois de ler a prova das 40. SÓ NO TESTE; redator novo continua desligado.**
+  - **Repor é só do Dia a dia (regra do Marcelo).** Churrasco não tem "repor": mesmo público e mesmas travas do motor, mas o cartão chama "Churrasco · Convite para o churrasco" e a IA recebe o objetivo `churrasco` (`agObj`, `AG.AB.churrasco`, `AG.FECHO.churrasco`, manual do script): convite ao churrasco, nunca "semana", "de sempre", "repor". Hambúrguer de patinho/frango (rotina) segue como estava (decisão de 06/12).
+  - **"O copalombo"** (masculino): `FEM` com `COPA(?!LOMBO)`; a ficha manda `artigo` (o/a) de cada produto e o manual obriga a usar.
+  - **Linguiça de pernil = "o pacote com 700 g"** (nunca "a unidade"): `agUn`. Outro produto vendido em pacote: perguntar ao Marcelo o peso antes de escrever.
+  - **Produto de entrada varia** (apresentar e boas-vindas): `cestaDaLinha0` pega os 5 primeiros do ranking e gira por cliente + semana (antes era sempre o 1º: sobrecoxa temperada em 5 de 6).
+  - Manual da IA: sem frase de efeito, sem "para a sua semana", sem "desde o último"; abordagem `semana` virou `costume`.
+  - **A prova tem de ser com o histórico real de mensagens do cliente** (Marcelo): rodar com login, para `jaRecebeu` e a regra de não repetir a última entrarem.
+  - **Custo (Marcelo: "mais caro e parece mais burro"):** antes de ligar, rodar a mesma prova com Haiku 5.5, Sonnet 5.5 e Opus 5.5 (`MODELO2`) e ficar com o mais barato que passar. O ganho do agente novo está no sistema (porteiro, fatos pelo sistema, sorteio da abordagem), não no modelo.
+  - Testes: `teste3.js` 9 (novo), teste 58, teste2 27, gs_teste 18.
 - **Aplicativo no computador (14/12/2026, pedido do Marcelo):** Caixa (`app/`, azul) e Cesta (`cesta/app/`, verde) têm manifesto e ícones; instalam pelo Chrome (ícone na barra de endereço) ou Safari (Adicionar ao Dock). **Sem service worker:** o app abre sempre a versão publicada (atualizou o site, atualizou o app). O link do manifesto no Caixa usa caminho absoluto (`/caixa-rei-do-gado/app/…`) para `index.html` e `teste/index.html` continuarem iguais. A `cesta-teste` não tem manifesto (não é para instalar). Conferido: 0 erros de instalação no Chromium.
 
 ## O que o Rei do Gado faz (regra do Marcelo, 20/11/2026 — nunca inventar)
