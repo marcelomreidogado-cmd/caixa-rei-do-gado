@@ -1,0 +1,52 @@
+// Teste do redator novo na Cesta (etapa 2): script do Google falso, que responde como a IA responderia (certo e errado de propósito).
+// Uso: NODE_PATH=$(npm root -g) node dev/agente/teste2.js
+const B=require('./base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c) OK++; else { FALHA.push(m); console.log('  ✗',m); } };
+const SCRIPT=/script\.google\.com\/macros/;
+(async()=>{ const br=await B.chromium.launch();
+  const {pg,ctx,F,errs}=await B.abrir(br,{agora:'2026-12-16T10:30'}); console.log('== quarta 16/12 10h30');
+  const chamadas=[]; let modo='bom', velho=false;
+  await ctx.route(SCRIPT,async r=>{ const b=JSON.parse(r.request().postData()||'{}'); chamadas.push(b); let out;
+    if(b.acao==='status') out={ok:true,chave:true,uso:0,limite:100};
+    else if(b.acao==='redigir2'&&velho) out={erro:'ação desconhecida'};
+    else { const tx={}; (b.itens||[]).forEach((f,i)=>{ const p=(f.produtos||[])[0]||{}, nm=p.nome||'produto';
+        tx[f.id]= modo==='valor'?'O '+nm+' está R$ 50,00 o quilo. Vai querer?' : modo==='marca'?'O '+nm+' está com [desconto] hoje. Vai querer?' : modo==='dia'?'Quinta pede '+nm+'. Vai querer?' : modo==='preco2'?'Vai querer '+nm+'? Está [preço 2].'
+          : b.acao==='redigir2'?(p.marcaPreco?nm.charAt(0).toUpperCase()+nm.slice(1)+' está '+p.marcaPreco+'. Vai querer [neste dia]?':'Vai querer '+nm+' [neste dia]?') : 'Vai precisar de '+nm+' essa semana?'; });
+      out={ok:true,v:b.acao==='redigir2'?2:undefined,textos:tx,barrados:{},uso:1,limite:100,modelo:b.acao==='redigir2'?'claude-opus-5-5':'claude-haiku-5-5'}; }
+    r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(out)}); });
+  const limpaRed=o=>{ if(!o||typeof o!=='object') return; Object.keys(o).forEach(k=>{ if(k==='redacao') delete o[k]; else limpaRed(o[k]); }); };
+  const prep=async(v2)=>{ limpaRed(F.db); return pg.evaluate(v2=>{ const A=window.__ag, P=window.__pt; P.S.cfg.redator={ligado:true,v2:v2?{lojas:{CORONEL:true}}:null}; localStorage.setItem('cesta_rd_info',JSON.stringify({chave:true,em:Date.now()})); A.RD.info=null; A.RD.pausa=null; A.RD.d={}; A.RD.pend={}; A.RD.lido=A.RD.dia; A.AG.velho=0; P.S._gv=(P.S._gv||0)+1; (P.S.model.lista||[]).forEach(c=>{ delete c._rdM; }); },v2); };
+  const gerar=async(n)=>{ const p=pg.evaluate(async n=>{ const A=window.__ag, P=window.__pt, m=P.S.model, out={itens:[],semMsg:0};
+      const its=[]; m.lista.forEach(c=>{ if(c.loja!=='CORONEL'||its.length>=n) return; let sg; try{ sg=P.sgPronta(c,'pronta:dia:repor'); }catch(e){ return; } if(!sg||!sg.mensagem||sg.semTema){ out.semMsg++; return; } if(!A.rdProdutos(c,sg,'repor').length) return; if(A.rdComparacao(c)||!P.podeSair(c,sg,'pronta:dia:repor',{}).ok) return; /* grupo de comparação (10% no fixo) e grupo de controle ficam fora da prova */ its.push({c:c,sg:sg,linha:'dia',obj:'repor'}); });
+      out.feitos=await A.rdGerar(its); P.S._gv++; out.itens=its.map(x=>{ const s2=P.sgPronta(x.c,'pronta:dia:repor'), e=A.RD.d[A.rdChave(x.c,'dia','repor')]||{}; const ps=P.podeSair(x.c,s2,'pronta:dia:repor',{}); return {nome:x.c.nome,chave:x.c.chave,red:s2.redator,bar:s2.redBarrado||'',ab:s2.abordagem||'',msg:P.textoFinal(s2.mensagem,s2),ok:ps.ok,mot:ps.ok?'':ps.tipo+': '+ps.motivo,cache:e.t||e.x||'',preco:(A.agPreco(A.rdProdutos(x.c,x.sg,'repor')[0],'CORONEL')||{}).txt||''}; }); out.pausa=A.RD.pausa&&A.RD.pausa.motivo||''; out.erro=A.RD.erro||''; return out; },n);
+    for(let i=0;i<40;i++){ await pg.clock.runFor(1000); await new Promise(r=>setTimeout(r,60)); if(await Promise.race([p.then(()=>1),new Promise(r=>setTimeout(()=>r(0),30))])) break; } return p; };
+  // 1. desligado (como nas lojas hoje): continua o redator antigo
+  await prep(false); let g=await gerar(8); let c0=chamadas.filter(x=>x.acao!=='status');
+  ok(g.itens.length>=5,'clientes para a prova: '+g.itens.length+' (feitos '+g.feitos+', pausa "'+g.pausa+'")'); ok(c0.length&&c0.every(x=>x.acao==='redigir')&&c0[0].itens.every(f=>f.v===undefined&&!f.abordagemTxt),'desligado: ação redigir e ficha antiga (nada muda nas lojas)');
+  ok(g.itens.every(x=>x.red==='ia'&&x.ok),'desligado: texto da IA antiga aplicado como antes ('+JSON.stringify(g.itens.filter(x=>x.red!=='ia'||!x.ok).map(x=>[x.nome,x.red,x.bar,x.mot,x.cache])).slice(0,500)+')');
+  // 2. ligado na Coronel
+  chamadas.length=0; await prep(true); g=await gerar(40); c0=chamadas.filter(x=>x.acao!=='status'); const fs0=[].concat(...c0.map(x=>x.itens));
+  ok(c0.length&&c0.every(x=>x.acao==='redigir2'),'ligado: ação redigir2'); ok(fs0.every(f=>f.v===2&&f.abordagemTxt&&f.comeco&&f.perfil),'ficha nova com abordagem, começo e perfil ('+JSON.stringify(fs0[0]).slice(0,300)+')');
+  ok(!/R\$|\d{2}[.,]\d{2}/.test(JSON.stringify(fs0)),'nenhum valor em reais vai para a IA'); ok(fs0.some(f=>f.produtos[0]&&f.produtos[0].marcaPreco==='[preço]'),'produto com preço confiável leva a marca [preço]');
+  const comP=g.itens.filter(x=>x.preco), ia=g.itens.filter(x=>x.red==='ia');
+  ok(ia.length===g.itens.length&&g.itens.every(x=>x.ok),'ligado: '+ia.length+' de '+g.itens.length+' escritas pela IA e liberadas pela porta ('+g.itens.filter(x=>!x.ok||x.red!=='ia').slice(0,2).map(x=>x.bar+' '+x.mot+' | '+x.cache).join(' || ')+')');
+  ok(comP.length>=3&&comP.every(x=>x.msg.indexOf(x.preco)>=0),'o preço escrito é o do relatório, posto pelo sistema ('+(comP[0]||{}).msg+')'); ok(g.itens.every(x=>/nesta quarta/.test(x.msg)&&!/\[|ZZ/.test(x.msg)),'o dia da semana é o de hoje, posto pelo sistema; nenhuma marca sobra no texto');
+  ok(g.itens.every(x=>/^ag:[a-z]+\/[a-z]+$/.test(x.ab)),'abordagem gravada no envio para o aprendizado ('+g.itens[0].ab+')');
+  const abs=new Set(fs0.map(f=>f.abordagem)), cms=new Set(fs0.map(f=>f.comeco)), maxAb=Math.max(...[...abs].map(a=>fs0.filter(f=>f.abordagem===a).length));
+  ok(abs.size>=3&&cms.size>=4&&maxAb<=fs0.length*0.6,'variedade por construção: '+abs.size+' abordagens e '+cms.size+' começos em '+fs0.length+' clientes (a mais usada: '+maxAb+')');
+  const det=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, c=P.S.model.lista.filter(x=>x.loja==='CORONEL')[3], sg=P.sgPronta(c,'pronta:dia:repor'); return [A.agAbId(c,sg,'dia','repor'),A.agAbId(c,sg,'dia','repor')]; }); ok(det[0]===det[1],'a abordagem do cliente é sempre a mesma na semana (não depende de sorte)');
+  // 3. a IA escreve fato por conta própria = volta para o texto fixo
+  for(const [md,nome] of [['valor','valor em reais escrito pela IA'],['marca','marca inventada'],['dia','dia da semana escrito pela IA (errado)'],['preco2','preço de produto que não foi citado']]){ modo=md; await prep(true); g=await gerar(6); ok(g.itens.length>=4&&g.itens.every(x=>x.red==='fixo'&&!/R\$ 50|\[|quinta/i.test(x.msg)),nome+': não passa, o cliente fica com o texto fixo ('+(g.itens[0]||{}).bar+')'); }
+  modo='bom';
+  // 4. script antigo publicado (não conhece redigir2): cai no redator antigo sem pausar
+  velho=true; chamadas.length=0; await prep(true); g=await gerar(6); c0=chamadas.filter(x=>x.acao!=='status');
+  ok(c0.length===2&&c0[0].acao==='redigir2'&&c0[1].acao==='redigir'&&!g.pausa&&g.itens.every(x=>x.red==='ia'),'script antigo: tenta o novo, cai no antigo e não pausa ('+c0.map(x=>x.acao).join(',')+'; pausa "'+g.pausa+'" '+JSON.stringify(g.itens.filter(x=>x.red!=='ia').map(x=>[x.nome,x.red,x.bar,x.cache])).slice(0,400)+')'); velho=false;
+  // 5. preço: produto sem venda recente não leva marca
+  const pr=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, m=P.S.model, pk=Object.keys(m.produtos)[0]; return {com:A.agPreco({chave:pk},'CORONEL'),semLoja:A.agPreco({chave:pk},''),inexist:A.agPreco({chave:'zzz'},'CORONEL')}; });
+  ok(pr.com&&/^R\$\s?\d+,\d\d (o kg|a unidade)$/.test(pr.com.txt)&&!pr.semLoja&&!pr.inexist,'preço só com produto e loja reais, com "o kg" ou "a unidade" ('+JSON.stringify(pr)+')');
+  // 6. reconquista: frase aprendida da equipe não é mais copiada quando o redator novo está ligado
+  const rq=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, m=P.S.model; P.S.cfg.aprendidas={rq:[{t:'{vinculo}Passando para desejar uma excelente quarta-feira. E dizer que estou sentindo sua falta por aqui.',h:'h1',rqScore:5,n:9}],excl:{}};
+    const cs=m.lista.filter(x=>x.loja==='CORONEL').slice(0,30), run=()=>cs.map(c=>{ try{ P.S._gv++; return A.sgReconq(c).mensagem; }catch(e){ return 'ERRO '+e.message; } });
+    P.S.cfg.redator={ligado:true,v2:{lojas:{CORONEL:true}}}; const on=run(); P.S.cfg.redator={ligado:true,v2:null}; const off=run(); delete P.S.cfg.aprendidas; return {on:on.filter(t=>/excelente quarta/.test(t)).length,off:off.filter(t=>/excelente quarta/.test(t)).length,ex:on[0],erro:on.concat(off).filter(t=>/^ERRO/.test(t))[0]||''}; });
+  ok(rq.on===0&&!rq.erro,'reconquista com o redator novo ligado: 0 mensagens copiando a frase da equipe (desligado: '+rq.off+' de 30) '+rq.erro);
+  ok(errs.length===0,'sem erros de página: '+errs.slice(0,3).join(' | ')); await br.close();
+  console.log('\nREDATOR NOVO:',OK,'ok,',FALHA.length,'falha(s)'); if(FALHA.length){ FALHA.forEach(f=>console.log(' -',f.slice(0,600))); process.exit(1); } })();

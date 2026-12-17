@@ -5947,7 +5947,7 @@ var VINCULO={
   unica:{p1:['Me lembrei de você esses dias.'],p2:['Me lembrei de você e quis mandar um oi.'],p3:['Faz tempo que você passou aqui e me lembrei de você.']}}; /* 90+ dias: nunca "o que achou da compra" (Marcelo 28/11) */
 function sgReconq(c){ var cfg=rqCfg(), ab=abordagemDe(c,cfg), sit='reconquista_'+ab, rg=(S.regen&&S.regen[c.chave])||0, seed=c.chave+'|'+hoje()+'|rq|'+rg;
   var o=ofertaHoje(c,null), it=itensOferta(((o&&o.itens)||[]).filter(function(x){ return taxAuto(x.produto).categoria==='CARNE'&&(c.cestaArr||[]).some(function(e){ return e.chave===x.chave; }); })).slice(0,1), p1=it[0], reP=/\{(p|p1|o_p1|seu_p1|Seu_p1|do_p1)\}/; /* pente fino I1 (30/11): "Vai querer o …" só com o que o cliente já comprou (vezes vem de ofertaHoje/cestaDaLinha); a novidade da cesta não vira "o de sempre" — sem produto comprado, "Posso separar algo pra você?" */
-  var ls=cfg[ab].map(limparCorpo).filter(Boolean), apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')&&(chegadaSist()||!anunciaChegada(x.t)); }), bon={};
+  var ls=cfg[ab].map(limparCorpo).filter(Boolean), apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')&&(chegadaSist()||!anunciaChegada(x.t)); }), bon={};
   apr.forEach(function(x){ if(ls.indexOf(x.t)<0){ ls.push(x.t); bon[x.t]=1+6*(x.rqScore||0); } });
   ls=ls.filter(function(t){ return !RE_FRESCO.test(t)&&!lojaSemRei(t)&&(p1||!reP.test(t))&&(!chegadaTxt(t)||(p1&&chegadaOk(t,p1))); }); /* "chegou" só com carne fresca */ if(!ls.length) ls=['{vinculo}{oferta} Posso te ajudar com algo?'];
   var t=escolherCorpo(c,sit,ls,seed,bon), aprX=apr.filter(function(x){ return x.t===t.t; })[0]||null, fm=p1?fem(p1.produto)||fem(p1.nome.toUpperCase()):false, antigo=/:\s*\{oferta\}/.test(t.t);
@@ -6693,7 +6693,7 @@ function rdGenero(corpo,sel){ var t=String(corpo||''); (sel||[]).forEach(functio
     t=t.replace(new RegExp('(^|[^\\p{L}])(o|a|do|da|no|na|ao|à|seu|sua|meu|minha|um|uma)(\\s+)('+q+')(?![\\p{L}])','giu'),function(m0,a,b,s1,n){ return a+tr(b)+s1+n; }); });
   return t; }
 /* confere o corpo escrito pela IA e monta a mensagem completa (saudação, nome, corpo, assinatura, SAIR); {ok:false,motivo} = motor fixo */
-function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\s+/g,' ').trim();
+function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\s+/g,' ').trim(); var agM=agMarcas(corpo,c,sg,linha,obj); if(agM.erro) return no(agM.erro); corpo=agM.limpo; /* redator novo: marcas de preço e de dia */
   if(!corpo) return no('vazio'); if(corpo.length>RD_CORPO_MAX) return no('longo');
   if(/[{}\[\]]|https?:|www\.|R\$|\$|\d{3,}/.test(corpo)) return no('código, link ou valor no corpo'); if(/ · |Rei do Gado( (Coronel|Corr[eê]as|Bingen))?[.!]?\s*$/i.test(corpo)) return no('assinatura no corpo');
   var lj=sg.loja||c.loja||'', at=atendenteDe(lj); if(at&&rdN(corpo).indexOf(' '+rgNorm(String(at).split(' ')[0])+' ')>=0) return no('nome do atendente no corpo');
@@ -6704,7 +6704,7 @@ function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,mo
   if(oA==='convite'&&!sel.some(function(x){ return papelOferta(x.chave)==='principal'; })) return no('não citou o hambúrguer');
   corpo=rdGenero(rdCanon(corpo,sel),sel);
   var cv=c; if(lj&&lj!==c.loja){ cv=Object.create(c); cv.loja=lj; }
-  var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel});
+  var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;
   if(tamMsg(txt)>LIMITE_MSG) return no('passou de '+LIMITE_MSG+' caracteres'); if(RE_FRESCO.test(txt)||/\{\w+\}/.test(txt)) return no('texto inválido');
   var sg2=Object.assign({},sg,{itens:sel}), rv=[]; try{ rv=revisarMsg(txt,cv,sg2); }catch(e){ rv=['revisor não conseguiu conferir']; } if(rv.length) return no('revisor: '+rv[0]);
   if(linha&&sel.length&&outraLinhaMsg(linha,{itens:sel},txt)) return no('produto de outra linha');
@@ -6716,7 +6716,7 @@ function rdAplicar(c,sg,linha,obj){ if(!sg||!sg.mensagem||sg.semTema||!RD_OBJ[ob
   var mk=k+'|'+hashN(String(e.t))+'|'+hashN(String(sg.mensagem))+'|'+(S._gv||0); c._rdM=c._rdM||{}; if(c._rdM[k]&&c._rdM[k].k===mk) return c._rdM[k].sg;
   var m=rdMontar(c,sg,linha,obj,e.t), out;
   if(!m.ok) out=Object.assign({},sg,{redator:'fixo',redBarrado:m.motivo});
-  else out=Object.assign({},sg,{mensagem:m.txt,itens:m.itens,atendente:m.at,ofertas:m.itens.map(function(y){ return {chave:y.chave,produto:y.produto,linha:linha,novo:!!y.novo}; }),vtxt:'Escrita pela IA · '+(SGL_OBJ[obj]||PM_OBJ[obj]||obj),vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});
+  else out=Object.assign({},sg,{mensagem:m.txt,itens:m.itens,atendente:m.at,ofertas:m.itens.map(function(y){ return {chave:y.chave,produto:y.produto,linha:linha,novo:!!y.novo}; }),vtxt:'Escrita pela IA · '+(SGL_OBJ[obj]||PM_OBJ[obj]||obj),vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj):(sg.abordagem||''),nVersoes:0,versao:0});
   if(out.redator==='ia'){ var ptI=portaMsg(textoFinal(out.mensagem,out),c,{sg:out}); if(ptI&&ptI.g) out=Object.assign({},sg,{redator:'fixo',redBarrado:'porteiro: '+ptI.m}); }
   c._rdM[k]={k:mk,sg:out}; return out; }
 /* assinatura do texto da IA para a chave do cache de sgPronta (só muda quando o texto DESTE cliente muda) */
@@ -6746,14 +6746,14 @@ async function rdGerar(itens,opt){ opt=opt||{}; if(!syncAtivo()||rdSemChave()||r
     var feitos=0, t0=Date.now();
     for(var i=0;i<alvo.length;i+=RD_POR_CHAMADA){ if(ate&&Date.now()>ate) break; var lote=alvo.slice(i,i+RD_POR_CHAMADA), ks=lote.map(function(x){ return rdChave(x.c,x.linha,x.obj); });
       var meus=await rdReservar(dia,ks); if(RD.dia!==dia) break; var briefs=[];
-      lote.forEach(function(x){ var k=rdChave(x.c,x.linha,x.obj); if(meus.indexOf(k)<0) return; RD.pend[k]=Date.now(); try{ briefs.push(rdBrief(x.c,x.sg,x.linha,x.obj)); }catch(e){} });
+      lote.forEach(function(x){ var k=rdChave(x.c,x.linha,x.obj); if(meus.indexOf(k)<0) return; RD.pend[k]=Date.now(); try{ briefs.push(agBriefDe(x.c,x.sg,x.linha,x.obj)); }catch(e){} });
       if(!briefs.length) continue;
-      var j=null; try{ j=await rdChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs}); }
+      var j=null; try{ j=await agChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs}); }
       catch(e){ rdPausar(e&&e.name==='AbortError'?'o script demorou demais (na próxima vez, relê o que ele gravou antes de pagar de novo)':(e.message||String(e))); break; }
       if(!j||j.erro){ var er=(j&&j.erro)||'?'; if(er==='sem chave') rdGuardarInfo({chave:false}); else { if(j&&j.uso!=null) rdGuardarInfo({uso:j.uso,limite:j.limite,dia:hoje()}); rdPausar(er,/limite do dia/.test(er)?rdAteMeiaNoite():/revis[aã]o da IA falhou|IA respondeu (429|5\d\d)|IA fora do ar|ocupado/.test(er)?2*60e3:RD_PAUSA_MS); } break; } /* v5.22.5: falha passageira da IA pausa só 2 min (antes 15: o resto do lote do automático saía no texto fixo) */
       rdGuardarInfo({chave:true,uso:j.uso||0,limite:j.limite||0,dia:hoje(),modelo:j.modelo||''}); RD.erro='';
       var tx=j.textos||{}, up={}, em=new Date().toISOString(), pc=String(S.sync.computador||'').slice(0,40), ks2=[];
-      var bar=j.barrados||{}; briefs.forEach(function(b){ var t=tx[b.id], pv=RD.d[b.id]||{}; up[b.id]=typeof t==='string'&&t.trim()?{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}:bar[b.id]?{x:'barrado',mot:String(bar[b.id]).slice(0,120),em:em,pc:pc,tent:2}:{x:'vazio',em:em,pc:pc,tent:(pv.tent||0)+1,ate:Date.now()+RD_PAUSA_MS}; ks2.push(b.id); }); /* barrado pela revisão da IA: fixo o dia todo */
+      var bar=j.barrados||{}; briefs.forEach(function(b){ var t=tx[b.id], pv=RD.d[b.id]||{}; up[b.id]=typeof t==='string'&&t.trim()?{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||'',v:j.v||null}:bar[b.id]?{x:'barrado',mot:String(bar[b.id]).slice(0,120),em:em,pc:pc,tent:2}:{x:'vazio',em:em,pc:pc,tent:(pv.tent||0)+1,ate:Date.now()+RD_PAUSA_MS}; ks2.push(b.id); }); /* barrado pela revisão da IA: fixo o dia todo */
       Object.keys(up).forEach(function(k){ RD.d[k]=up[k]; }); RD.ver++; feitos+=ks2.length;
       try{ await fb('PATCH','redacao/'+dia,up); await avisarMudanca({t:'redacao',dia:dia,ks:ks2}); }catch(e){} }
     RD.em=Date.now(); RD.ms=Date.now()-t0; return feitos; })();
@@ -8778,6 +8778,62 @@ function ptAnota(c,m){ PT.gr[c.chave]={l:c.loja,m:m,nome:c.nome,em:Date.now()}; 
 function ptLimpa(c){ if(PT.gr[c.chave]) delete PT.gr[c.chave]; }
 function ptGravesLoja(l,ja){ var out=[], ag=Date.now(); Object.keys(PT.gr).forEach(function(k){ var x=PT.gr[k]; if(ag-x.em>3600e3){ delete PT.gr[k]; return; } if(x.l===l&&!ja[k]) out.push({nome:x.nome,m:x.m,chave:k}); }); return out; }
 if(window.AMB_TESTE) window.__pt={PT:PT,portaMsg:portaMsg,portaLote:portaLote,ptCorpo:ptCorpo,ptFreio:ptFreio,ptValores:ptValores,ptLojasCitadas:ptLojasCitadas,ptPrecosOk:ptPrecosOk,ptIdFila:ptIdFila,ptCriarFixos:ptCriarFixos,chavesContato:chavesContato,ptGravesLoja:ptGravesLoja,sgPronta:typeof sgPronta==='function'?sgPronta:null,podeSair:podeSair,loteUazapi:loteUazapi,processarFila:processarFila,precoAtual:precoAtual,textoFinal:textoFinal,contatosDe:contatosDe,assinaturaDe:assinaturaDe,sugestoes:typeof sugestoes==='function'?sugestoes:null,S:S,FM:FM,filaClienteCerto:filaClienteCerto,aeSimular:typeof aeSimular==="function"?aeSimular:null,carregarFila:carregarFila,registrarContato:registrarContato};
+/* REDATOR NOVO (novo agente de mensagens, etapa 2 — plano aprovado pelo Marcelo em 16/12/2026).
+   "A IA escolhe as palavras, o sistema escreve os fatos": a Cesta monta a ficha do cliente e sorteia, por código, a abordagem e o jeito de começar
+   (a variedade do lote vem daqui, não da sorte da IA); a IA (Opus 5.5 no script do Google, um cliente por chamada) escreve só o corpo e usa MARCAS no
+   lugar de fato: [preço] / [preço 2] (preço do 1º/2º produto), [hoje] e [neste dia] (dia da semana). A Cesta troca as marcas pelo valor real na hora
+   de montar, e o porteiro confere tudo de novo na entrada e na saída da fila. Liga por loja em config/redator.v2 (desligado até o Marcelo mandar ligar).
+   Fonte: dev/agente/ag.js. */
+var AG={DIAS_PRECO:14,
+  /* abordagens por objetivo: id (fica gravado no registro do envio para o aprendizado por R$), peso inicial e a orientação que vai para a IA */
+  AB:{
+    repor:[['pergunta','Pergunte de forma direta e simpática se ele vai querer o produto de sempre.',3],['semana','Ligue o produto de sempre à rotina da semana dele (almoço, marmita, o dia a dia), sem usar a expressão "almoço da semana".',2],['preco','Lembre do produto de sempre e informe o preço com a marca [preço], em tom de serviço (sem chamar de oferta).',3],['dupla','Cite os dois produtos que ele costuma levar, como quem já conhece o pedido dele.',2],['dia','Use o dia de hoje com a marca [hoje] ou [neste dia] para puxar o assunto do produto de sempre.',1]],
+    voltar:[['conversa','Retome o contato como quem conhece o cliente: um cumprimento curto e verdadeiro e o produto que ele gosta, sem cobrar a ausência.',3],['preco','Conte, em tom de serviço, por quanto está o produto que ele gosta, com a marca [preço].',3],['pergunta','Faça uma pergunta leve sobre o produto que ele gosta, que seja fácil de responder.',2],['dia','Use o dia de hoje com a marca [hoje] ou [neste dia] e o produto que ele gosta.',1]],
+    apresentar:[['ponte','Faça a ponte entre o que ele já compra e o produto novo desta linha, como uma dica de quem atende.',3],['preco','Apresente o produto e diga o preço com a marca [preço], em tom de serviço.',2],['pergunta','Pergunte se ele já provou o produto, com curiosidade verdadeira.',2]],
+    boasvindas:[['acolher','Dê as boas-vindas de casa de família, agradeça a primeira compra e cite um produto para a próxima visita.',3],['pergunta','Dê as boas-vindas e pergunte, de forma leve, se pode ajudar com o produto citado.',2]],
+    convite:[['vontade','Dê vontade de fazer hambúrguer em casa hoje, citando o hambúrguer dele.',3],['dia','Use o dia de hoje com a marca [hoje] ou [neste dia] para convidar ao hambúrguer.',3],['completo','Convide ao hambúrguer de hoje lembrando o complemento que ele costuma levar junto.',2],['preco','Convide ao hambúrguer de hoje e diga o preço com a marca [preço], em tom de serviço.',2]],
+    posvenda:[['cuidado','Pergunte com cuidado verdadeiro o que ele achou do que levou.',3],['retorno','Diga que a opinião dele ajuda a casa a acertar sempre e pergunte como ficou.',2]] },
+  /* jeito de começar: sorteado por código junto com a abordagem; a IA não escolhe */
+  COMECO:[['produto','Comece a frase pelo nome do produto.'],['pergunta','Comece direto com a pergunta.'],['lembrei','Comece dizendo, com outras palavras, que lembrou dele.'],['passando','Comece dizendo, com outras palavras, que está passando para falar com ele (sem usar "passando para desejar").'],['afirmacao','Comece com uma afirmação curta sobre o produto e só depois pergunte.'],['voce','Comece falando dele (você, sua casa, sua semana), não da loja.'],['convite','Comece com um convite simples.'],['curto','Faça a mensagem mais curta que conseguir, em uma frase só.']] };
+function agCfg(){ var c=(S.cfg&&S.cfg.redator)||{}, v=c.v2; return v&&typeof v==='object'?v:{}; }
+function agLigado(l){ var v=agCfg(); return !!(v.ligado!==false&&v.lojas&&v.lojas[l]===true); }
+function agSemana(){ var d=dataLocal(hoje()), q=new Date(d.getFullYear(),0,1); return d.getFullYear()+'-'+Math.floor((d-q)/(7*864e5)); }
+function agPesos(obj){ var p=(agCfg().pesos||{})[obj]||{}; return (AG.AB[obj]||[]).map(function(a){ var w=+p[a[0]]; return {id:a[0],txt:a[1],w:w>0?Math.min(8,Math.max(0.25,w)):a[2]}; }); }
+/* preço que o sistema pode escrever para o produto nesta loja: só o que os relatórios confirmam e com venda nos últimos 14 dias */
+function agPreco(x,loja){ if(!x||!loja) return null; var pk=x.chave||'', p=((S.model||{}).produtos||{})[pk]; if(!p||p.promo) return null;
+  try{ var a=precoAtual(pk,loja); if(a&&a.v>0) return {v:a.v,txt:brl(a.v)+' '+a.un}; }catch(e){}
+  try{ if(typeof pdPreco==='function'){ var b=pdPreco(loja,p.cod); if(b&&b.p>0&&b.c>=2&&b.d&&dias(b.d,hoje())<=AG.DIAS_PRECO) return {v:b.p,txt:brl(b.p)+(b.un==='kg'?' o kg':b.un==='un'?' a unidade':'')}; } }catch(e){}
+  return null; }
+/* abordagem e começo do cliente: sorteio por código (cliente + semana + objetivo), com peso; não repete a abordagem do último envio; sem preço confiável não cai em 'preco' */
+function agAbordagem(c,linha,obj,temPreco,nProd){ var ops=agPesos(obj).filter(function(a){ return (a.id!=='preco'||temPreco)&&(a.id!=='dupla'||nProd>=2); }); if(!ops.length) return {id:'livre',txt:'',comeco:AG.COMECO[0]};
+  var ult=''; try{ var h=contatosDe(c)[0]; ult=String((h&&h.abordagem)||'').replace(/^ag:/,'').split('/')[0]; }catch(e){}
+  var ops2=ops.filter(function(a){ return a.id!==ult; }); if(ops2.length) ops=ops2;
+  var tot=0; ops.forEach(function(a){ tot+=a.w; }); var r=(hashN(c.chave+'|'+agSemana()+'|'+linha+'|'+obj)%10000)/10000*tot, ac=0, ab=ops[ops.length-1]; for(var i=0;i<ops.length;i++){ ac+=ops[i].w; if(r<ac){ ab=ops[i]; break; } }
+  var cm=AG.COMECO[hashN('cm|'+c.chave+'|'+agSemana()+'|'+obj)%AG.COMECO.length]; if(ab.id==='pergunta') cm=AG.COMECO[1]; if(ab.id==='dia'&&cm[0]==='produto') cm=AG.COMECO[5];
+  return {id:ab.id,txt:ab.txt,comeco:cm}; }
+/* ficha: o que a IA precisa saber deste cliente além do pedido antigo (rdBrief). Nada de telefone, valor ou número de dias. */
+function agFicha(c,sg,linha,obj,brief){ var lj=sg.loja||c.loja||'', oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), pr=pode.map(function(x){ return agPreco(x,lj); }), ab=agAbordagem(c,linha,oA,!!pr[0],pode.length), wd=new Date().getDay();
+  var vezes=(c.compras||[]).length, perfil=oA==='boasvindas'?'cliente novo (primeira compra)':oA==='voltar'?'cliente da casa que não compra há algumas semanas':vezes>=8?'cliente fiel, compra com frequência':'cliente da casa';
+  var prods=(brief.produtos||[]).map(function(p,i){ return {nome:p.nome,novo:!!p.novo,temPreco:!!pr[i],marcaPreco:pr[i]?(i?'[preço 2]':'[preço]'):''}; });
+  var trat=''; try{ trat=String(nomeTrat(c)||''); }catch(e){}
+  return {v:2,abordagem:ab.id,abordagemTxt:ab.txt,comeco:ab.comeco[1],perfil:perfil,produtos:prods,sabado:wd===6,tratamento:/^(DONA|SEU|SR|SRA|DR|DRA)\b/i.test(trat)?'formal e carinhoso (ele é tratado por "'+trat.split(' ')[0]+'")':'próximo e respeitoso'}; }
+/* marcas no corpo da IA: troca por fichas neutras antes das regras (o corpo não tem número nem dia) e guarda o que cada uma vale hoje */
+function agMarcas(corpo,c,sg,linha,obj){ var t=String(corpo||''), o={tem:false,erro:'',limpo:t,vals:{}}; if(!/\[/.test(t)) return o;
+  var lj=sg.loja||c.loja||'', pode=rdProdutos(c,sg,obj), wd=new Date().getDay(), curto=['domingo','segunda','terça','quarta','quinta','sexta','sábado'][wd], masc=wd===0||wd===6;
+  t=t.replace(/\[\s*pre[çc]o(?:\s*(1|2))?\s*\]/gi,function(m0,n){ var i=n==='2'?1:0, x=pode[i], p=agPreco(x,lj); if(!x||!p){ o.erro=o.erro||'marca de preço sem preço confiável no relatório'; return m0; } var k=i?'ZZPRECOBZZ':'ZZPRECOAZZ'; o.vals[k]={txt:p.txt,item:x,v:p.v}; o.tem=true; return k; });
+  t=t.replace(/\[\s*neste dia\s*\]/gi,function(){ o.vals.ZZNESTEDIAZZ={txt:(masc?'neste ':'nesta ')+curto}; o.tem=true; return 'ZZNESTEDIAZZ'; }).replace(/\[\s*hoje\s*\]/gi,function(){ o.vals.ZZHOJEZZ={txt:curto}; o.tem=true; return 'ZZHOJEZZ'; });
+  if(!o.erro&&/[\[\]]/.test(t)) o.erro='marca desconhecida no corpo'; if(!o.erro&&(t.match(/ZZPRECO[AB]ZZ/g)||[]).length>2) o.erro='preço demais'; o.limpo=t; return o; }
+/* troca as fichas pelo valor real no texto montado; o preço só entra se o produto dele foi citado */
+function agResolver(txt,M,sel){ if(!M||!M.tem) return {txt:txt}; var erro='', t=String(txt);
+  Object.keys(M.vals).forEach(function(k){ var v=M.vals[k]; if(v.item&&(sel||[]).indexOf(v.item)<0&&!(sel||[]).some(function(s){ return s&&s.chave===v.item.chave; })) erro=erro||'preço de produto que não foi citado';
+    t=t.replace(new RegExp('(^|[.!?…]\\s+|\\n)?'+k,'gi'),function(m0,ini){ var s=v.txt; if(ini!=null&&!/^R\$/.test(s)) s=s.charAt(0).toUpperCase()+s.slice(1); return (ini||'')+s; }); });
+  if(/ZZ[A-Z]+ZZ/i.test(t)) erro=erro||'marca sem valor'; return erro?{erro:erro}:{txt:t}; }
+function agAbId(c,sg,linha,obj){ try{ var lj=sg.loja||c.loja||'', oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), ab=agAbordagem(c,linha,oA,!!agPreco(pode[0],lj),pode.length); return 'ag:'+ab.id+'/'+ab.comeco[0]; }catch(e){ return 'ag:?'; } }
+function agBriefDe(c,sg,linha,obj){ var b=rdBrief(c,sg,linha,obj), lj=sg.loja||c.loja||''; if(agLigado(lj)){ try{ Object.assign(b,agFicha(c,sg,linha,obj,b)); }catch(e){} } return b; }
+/* chama o script: redator novo quando todos os clientes do lote são de loja ligada; script antigo publicado (não conhece a ação) = cai no redator antigo sem pausar */
+async function agChamar(p){ var novo=p.itens.length&&p.itens.every(function(b){ return b.v===2; })&&!(AG.velho&&Date.now()-AG.velho<6*3600e3); if(!novo) return rdChamar(p);
+  var j=await rdChamar(Object.assign({},p,{acao:'redigir2'})); if(j&&/a[çc][ãa]o desconhecida/i.test(String(j.erro||''))){ AG.velho=Date.now(); return rdChamar(p); } return j; }
+if(window.AMB_TESTE) window.__ag={AG:AG,agLigado:agLigado,agPreco:agPreco,agAbordagem:agAbordagem,agFicha:agFicha,agMarcas:agMarcas,agResolver:agResolver,rdBrief:rdBrief,rdMontar:rdMontar,rdGerar:rdGerar,rdAplicar:rdAplicar,rdProdutos:rdProdutos,RD:RD,sgReconq:sgReconq,rdChave:rdChave,agAbId:agAbId,agBriefDe:agBriefDe,rdComparacao:rdComparacao};
 /* <<< PORTEIRO */
 init();
 })();

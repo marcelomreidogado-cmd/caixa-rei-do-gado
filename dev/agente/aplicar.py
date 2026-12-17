@@ -3,7 +3,7 @@
 Idempotente: se já estiver aplicado, troca o bloco pelo atual. Os ganchos são trechos exatos e únicos; se um sumir, para com erro."""
 import sys,re,os
 f=sys.argv[1]; d=os.path.dirname(os.path.abspath(__file__))+'/'
-s=open(f,encoding='utf-8').read(); js=open(d+'pt.js',encoding='utf-8').read().rstrip()+'\n'
+s=open(f,encoding='utf-8').read(); js=open(d+'pt.js',encoding='utf-8').read().rstrip()+'\n'+open(d+'ag.js',encoding='utf-8').read().rstrip()+'\n'
 M0='/* >>> PORTEIRO (bloco) */\n'; M1='/* <<< PORTEIRO */\n'
 def um(a,b):
     global s
@@ -46,6 +46,16 @@ um("  c._rdM[k]={k:mk,sg:out}; return out; }",
    "  if(out.redator==='ia'){ var ptI=portaMsg(textoFinal(out.mensagem,out),c,{sg:out}); if(ptI&&ptI.g) out=Object.assign({},sg,{redator:'fixo',redBarrado:'porteiro: '+ptI.m}); }\n  c._rdM[k]={k:mk,sg:out}; return out; }")
 # 9. ficha de cliente de outra loja: texto mexido pela equipe vai marcado como editado
 um("return Object.assign({},sgm,{mensagem:txw}); },null,'1a1',{pausaOk:pzOk});","return Object.assign({},sgm,{mensagem:txw},txw!==sgm.mensagem?{editadoEquipe:true}:{}); },null,'1a1',{pausaOk:pzOk});")
+# ---------- redator novo (ag.js) ----------
+um("briefs.push(rdBrief(x.c,x.sg,x.linha,x.obj));","briefs.push(agBriefDe(x.c,x.sg,x.linha,x.obj));")
+um("j=await rdChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs});","j=await agChamar({acao:'redigir',token:AU.tok||'',dia:dia,raiz:S.sync.raiz,teste:!!window.AMB_TESTE,itens:briefs});")
+um("{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||''}","{t:String(t).trim().slice(0,300),em:em,pc:pc,m:j.modelo||'',v:j.v||null}")
+um("function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim();",
+   "function rdMontar(c,sg,linha,obj,corpo){ var no=function(m){ return {ok:false,motivo:m}; }; corpo=String(corpo||'').replace(/\\s+/g,' ').trim(); var agM=agMarcas(corpo,c,sg,linha,obj); if(agM.erro) return no(agM.erro); corpo=agM.limpo; /* redator novo: marcas de preço e de dia */")
+um("var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel});",
+   "var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;")
+um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj):(sg.abordagem||''),nVersoes:0,versao:0});")
+um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')","apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')")
 if len(sys.argv)>2:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))
