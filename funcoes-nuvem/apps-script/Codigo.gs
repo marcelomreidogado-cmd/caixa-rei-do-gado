@@ -307,7 +307,7 @@ function redator_(b) {
 // MARCAS no lugar de preço e de dia da semana; a Cesta troca as marcas pelo valor real e o porteiro confere na entrada e na saída da fila.
 // Não existe mais a 2ª chamada de "revisão da IA" com poder de veto: quem barra é código, na Cesta. O redator antigo (ação redigir) continua igual.
 // ============================================================================================================
-var MODELO2_PADRAO = 'claude-haiku-5-5' /* Marcelo 17/12: modelo barato; os fatos são do sistema */, MODELO2_B_PADRAO = 'claude-sonnet-5-5', ESFORCO2_PADRAO = 'low', MAX2_POR_CHAMADA = 12;
+var MODELO2_PADRAO = 'claude-opus-5-5' /* prova real de 17/12 com histórico: Opus 22 de 25 aprovadas, Haiku 8 de 25 */, MODELO2_B_PADRAO = 'claude-sonnet-5-5', ESFORCO2_PADRAO = 'low', MAX2_POR_CHAMADA = 12;
 var MANUAL2 = [
   'Você escreve mensagens de WhatsApp para os clientes do Rei do Gado, uma casa de carnes de família em Petrópolis com três lojas. Quem assina é um atendente que conhece o cliente pelo nome. O objetivo é vender: uma mensagem boa é a que o cliente tem vontade de responder com um pedido.',
   '',
@@ -331,7 +331,7 @@ var MANUAL2 = [
   '',
   'Fatos são do sistema, não seus',
   '- Preço: nunca escreva valor, "R$", "reais", desconto, promoção, oferta, grátis, frete, entrega, pagamento. Se o produto tem "marcaPreco", você PODE informar o preço escrevendo a marca exatamente como veio, por exemplo: "O patinho moído está [preço]." ou "A picanha está por [preço]." O sistema troca a marca por algo como "R$ 72,90 o kg". Só existe a marca [preço], ela vale para o PRIMEIRO produto da lista e só pode ser usada quando esse for o único produto citado na mensagem. Sem "marcaPreco", não fale de quanto custa.',
-  '- Palavras que o sistema recusa (a mensagem é jogada fora): preço, valor, conta, quilo, kg, saindo, qualidade, melhor, especial, garantir, leve, caro, kit, hora, horário, mensagem, equipe, abraço, balcão, novidade, buscar, retirar, mandar, encomenda, estoque, problema, aberto, fechado, geladeira e, fora do objetivo convite, casa. Escreva sem elas. Também são recusados: "do jeito que você gosta", "quer que eu", "carnes" e "cortes" no geral (cite o produto pelo nome) e nome de prato ou de preparo que não faça parte do nome do produto.',
+  '- Palavras que o sistema recusa (a mensagem é jogada fora): preço, valor, conta, quilo, kg, saindo, qualidade, melhor, especial, garantir, leve, caro, kit, hora, horário, costuma, costumam, acabando, senhor, senhora, mensagem, equipe, abraço, balcão, novidade, buscar, retirar, mandar, encomenda, estoque, problema, aberto, fechado, geladeira e, fora do objetivo convite, casa. Escreva sem elas. Também são recusados: "do jeito que você gosta", "quer que eu", "carnes" e "cortes" no geral (cite o produto pelo nome) e nome de prato ou de preparo que não faça parte do nome do produto.',
   '- Dia da semana: nunca escreva o nome de um dia, nem "amanhã", "ontem", "fim de semana" ou horário. Para falar do dia de hoje use as marcas [hoje] (vira "sexta", "sábado") ou [neste dia] (vira "nesta sexta", "neste sábado"). Exemplos: "[hoje] pede hambúrguer em casa." / "Vai querer o contrafilé [neste dia]?". Não use adjetivo colado na marca (nada de "excelente [hoje]"). Use [hoje] ou [neste dia] só quando a "abordagem" pedir o dia de hoje; nas outras, não fale de dia.',
   '- Nunca escreva número nenhum, nem por extenso (nada de "os dois", "as duas", "um par"; com dois produtos, cite os nomes), nem há quanto tempo o cliente comprou ou está sem comprar.',
   '',
