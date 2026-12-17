@@ -26,7 +26,7 @@ var AGN={DIAS_PRECO:14,PECA_DESDE:'2026-11-01',
 /* Marcelo 17/12: repor é só do Dia a dia. Quem compra churrasco recebe convite para o churrasco (mesmo público e mesmas travas do motor). */
 function agObj(linha,oA,obj){ return obj==='voltar'?'voltar':linha==='churrasco'&&oA==='repor'?'churrasco':oA; }
 /* unidade do preço como a loja fala (Marcelo 17/12): linguiça de pernil é "o pacote com 700 g", não "a unidade" */
-function agUn(p,un){ var n=rgNorm((p&&p.produto)||''); if(/^(a unidade|un)$/.test(un)&&/^LING(UICA)?\b/.test(n)) return /PERNIL/.test(n)?'o pacote com 700 g':'o pacote'; return un==='kg'?'o kg':un==='un'?'a unidade':un; }
+function agUn(p,un){ var n=rgNorm((p&&p.produto)||''), t=''; try{ t=rgNorm(nomeNatural((p&&p.produto)||'')); }catch(e){} if(/^(a unidade|un)$/.test(un)&&(/^LING(UICA)?\b/.test(n)||/^LINGUICA/.test(t))&&!/^LINGUA/.test(n)) return /PERNIL/.test(n+' '+t)?'o pacote com 700 g':'o pacote'; return un==='kg'?'o kg':un==='un'?'a unidade':un; }
 function agFecho(c,obj){ var L=AGN.FECHO[obj]||AGN.FECHO.padrao; return L[hashN('fc|'+c.chave+'|'+agSemana()+'|'+obj)%L.length]; }
 function agnCfg(){ var c=(S.cfg&&S.cfg.redator)||{}, v=c.v2; return v&&typeof v==='object'?v:{}; }
 function agLigado(l){ var v=agnCfg(); return !!(v.ligado!==false&&v.lojas&&v.lojas[l]===true); }
@@ -47,7 +47,7 @@ function agAbordagem(c,linha,obj,temPreco,nProd){ var ops=agPesos(obj).filter(fu
 /* ficha: o que a IA precisa saber deste cliente além do pedido antigo (rdBrief). Nada de telefone, valor ou número de dias. */
 function agFicha(c,sg,linha,obj,brief){ var lj=sg.loja||c.loja||'', oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), pr=pode.map(function(x){ return agPreco(x,lj); }), oB=agObj(linha,oA,obj), ab=agAbordagem(c,linha,oB,!!pr[0],pode.length), wd=new Date().getDay();
   var pO=agPrecoObrig(pr[0],ab.id,oA), vezes=(c.compras||[]).length, perfil=oA==='boasvindas'?'cliente novo (primeira compra)':obj==='voltar'?'cliente antigo que não compra há algumas semanas':vezes>=8?'cliente fiel, compra com frequência':'cliente conhecido';
-  var prods=(brief.produtos||[]).map(function(p,i){ return {nome:p.nome,artigo:fem((pode[i]&&pode[i].produto)||p.nome)?'a':'o',novo:!!p.novo,temPreco:!i&&pO,marcaPreco:!i&&pO?'[preço]':''}; }); if(pO) prods=prods.slice(0,1); /* com preço confiável: um produto só e o preço dele sempre (Marcelo 17/12) */
+  var prods=(brief.produtos||[]).map(function(p,i){ return {nome:p.nome,artigo:(fem((pode[i]&&pode[i].produto)||p.nome)||fem(rgNorm(p.nome)))?'a':'o',novo:!!p.novo,temPreco:!i&&pO,marcaPreco:!i&&pO?'[preço]':''}; }); if(pO) prods=prods.slice(0,1); /* com preço confiável: um produto só e o preço dele sempre (Marcelo 17/12) */
   var trat=''; try{ trat=String(nomeTrat(c)||''); }catch(e){}
   var ex=oB==='churrasco'?{objetivo:'churrasco',objetivoTxt:'Convite para o churrasco (não é repor)'}:oB==='voltar'?{objetivo:'voltar',objetivoTxt:'Trazer de volta quem parou de comprar'}:{};
   return Object.assign(ex,{v:2,precoObrig:pO,abId:'ag:'+ab.id+'/'+ab.comeco[0],abordagem:ab.id,abordagemTxt:ab.txt,comeco:ab.comeco[1]+(agSempreOk(c)?' Pode usar "de sempre" uma única vez.':' Não use a palavra "sempre".'),fecho:AGN.FECHO_AB[ab.id]||agFecho(c,oB)[1],perfil:perfil,produtos:prods,sabado:wd===6,tratamento:/^(DONA|SEU|SR|SRA|DR|DRA)\b/i.test(trat)?'formal e carinhoso (ele é tratado por "'+trat.split(' ')[0]+'")':'próximo e respeitoso'}); }
@@ -78,7 +78,7 @@ function agExtra(corpo,c,sg,linha,obj,sel,agM){ var N=rdN(corpo), i, x;
     if(agPrecoObrig(p0,ab.id,oA)&&!(agM&&agM.vals&&agM.vals.ZZPRECOAZZ)) return 'faltou o preço (a ficha mandou informar com a marca [preço])'; }catch(e){}
   return ''; }
 /* Marcelo 17/12 (retorno das 52): linguiça, coxinha e coração nunca são oferecidos sozinhos, só junto de uma carne principal (pão de alho já era acompanhamento) */
-function agSecund(prod){ var n=rgNorm(prod||''); return /^LING(UICA)?\b|^COXINHA|^CORACAO/.test(n)&&!/^LINGUA/.test(n); }
+function agSecund(prod){ if(!prod) return false; var n=rgNorm(prod), t=''; try{ t=rgNorm(nomeNatural(prod)); }catch(e){} return (/^LING(UICA)?\b|^COXINHA|^CORACAO/.test(n)||/^LINGUICA|^COXINHA|^CORACAO/.test(t))&&!/^LINGUA/.test(n); } /* pelo nome do relatório e pelo nome natural (NABRASA PERNIL PACOTE = linguiça de pernil) */
 function agPrincPrimeiro(L){ return (L||[]).filter(function(x){ return !agSecund(x.produto); }).concat((L||[]).filter(function(x){ return agSecund(x.produto); })); }
 /* Marcelo 17/12: até outubro o "patinho em peça" do relatório era o patinho moído que o cliente levava, e a "alcatra em peça" era só alcatra (não se sabe o subproduto).
    De novembro em diante é peça mesmo. Vale a data da última compra do cliente: compra antiga de patinho em peça vira o produto Patinho Moído de hoje (nome e preço dele);
