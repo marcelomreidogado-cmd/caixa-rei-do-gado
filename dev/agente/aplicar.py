@@ -68,6 +68,9 @@ um("|BISTECA|COPA|PALETA|","|BISTECA|COPA(?!LOMBO)|PALETA|")
 um("if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }\n  R.novidade=ent[0]||null;",
    "if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }\n  if((obj==='apresentar'||obj==='boasvindas')&&ent.length>1){ var entG=hashN('ent|'+c.chave+'|'+agSemana())%ent.length; ent=ent.slice(entG).concat(ent.slice(0,entG)); } ent=ent.slice(0,nMaxE); /* 17/12: gira entre os 5 primeiros */\n  R.novidade=ent[0]||null;")
 um("ent=[], visN={}, nMax=obj==='apresentar'?3:1;","ent=[], visN={}, nMaxE=obj==='apresentar'?3:1, nMax=(obj==='apresentar'||obj==='boasvindas')?5:nMaxE;")
+# Marcelo 17/12 (tarde): o nome tem de ser o do subproduto que o cliente compra, porque o preço é de cada um (patinho em peça 69,90 x moído 72,90 x estrogonofe 74,90)
+um("'PATINHO PECA':'patinho'","'PATINHO PECA':'patinho em peça','PATINHO HB':'patinho para hambúrguer'")
+um("'ALCATRA PECA':'alcatra'","'ALCATRA PECA':'alcatra em peça'")
 # churrasco não tem "repor": o cartão chama Convite para o churrasco
 um("l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':","l==='hamb'&&o==='repor'?'Hambúrguer · Convite para hoje':l==='churrasco'&&o==='repor'?'Churrasco · Convite para o churrasco':")
 if len(sys.argv)>2:
