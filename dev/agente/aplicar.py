@@ -66,7 +66,9 @@ um("var n=obj==='repor'||obj==='voltar'?2:1; return itensOferta(its).slice(0,n);
 um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj,e):(sg.abordagem||''),nVersoes:0,versao:0});")
 um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')","apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')")
 # revisão da etapa 2: marcas só em texto do redator novo; reprovado pode ser pedido de novo 1 vez; salvar as Regras não apaga config/redator.v2
-um("var m=rdMontar(c,sg,linha,obj,e.t), out;","var m=rdMontar(c,sg,linha,obj,e.t,e.v===2), out; if(!m.ok&&e.v===2){ agReprovado(k,e,m.motivo); return Object.assign({},sg,{redator:'fixo',redBarrado:m.motivo}); }")
+_o="var m=rdMontar(c,sg,linha,obj,e.t,e.v===2), out; if(!m.ok&&e.v===2){ agReprovado(k,e,m.motivo); return Object.assign({},sg,{redator:'fixo',redBarrado:m.motivo}); }"; _x=" if(m.ok&&e.v===2&&agIgualNoLote(k,e)){ agReprovado(k,e,'texto igual ao de outro cliente hoje: escreva de outro jeito'); return Object.assign({},sg,{redator:'fixo',redBarrado:'texto igual ao de outro cliente'}); }"
+if _o in s and (_o+_x) not in s: s=s.replace(_o,_o+_x)  # 18/12: texto igual ao de outro cliente do lote é pedido de novo uma vez
+um("var m=rdMontar(c,sg,linha,obj,e.t), out;","var m=rdMontar(c,sg,linha,obj,e.t,e.v===2), out; if(!m.ok&&e.v===2){ agReprovado(k,e,m.motivo); return Object.assign({},sg,{redator:'fixo',redBarrado:m.motivo}); } if(m.ok&&e.v===2&&agIgualNoLote(k,e)){ agReprovado(k,e,'texto igual ao de outro cliente hoje: escreva de outro jeito'); return Object.assign({},sg,{redator:'fixo',redBarrado:'texto igual ao de outro cliente'}); }")
 um("return {ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; }","var rdF={ligado:sel.length>0,lojas:lj,limiteDia:+ant.limiteDia>0?+ant.limiteDia:1500}; if(ant.v2&&typeof ant.v2==='object') rdF.v2=ant.v2; return rdF; }")
 # ---------- ajustes do Marcelo em 17/12 ----------
 # "o copalombo" (COPA sozinho continua feminino)

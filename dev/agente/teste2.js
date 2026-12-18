@@ -5,12 +5,17 @@ const SCRIPT=/script\.google\.com\/macros/;
 (async()=>{ const br=await B.chromium.launch();
   const {pg,ctx,F,errs}=await B.abrir(br,{agora:'2026-12-16T10:30'}); console.log('== quarta 16/12 10h30');
   const chamadas=[]; let modo='bom', velho=false;
+  /* a IA de mentira escreve de um jeito diferente para cada cliente do mesmo produto (18/12: texto igual entre clientes do lote é pedido de novo) */
+  const USOS=['o almoço desta semana','o jantar desta semana','as refeições desta semana','o almoço e o jantar desta semana'], vez={};
+  const fala=(nm,mp)=>{ const i=vez[nm]=(vez[nm]||0)+1, u=USOS[i%4], j=Math.floor(i/4)%3, N=nm.charAt(0).toUpperCase()+nm.slice(1);
+    if(!mp) return j===0?'Vai querer '+nm+' para '+u+'?':j===1?'Para '+u+', vai querer '+nm+'?':'Temos '+nm+' para '+u+'. Vai querer?';
+    return j===0?N+' está '+mp+'. Vai querer para '+u+'?':j===1?'Para '+u+', '+nm+' está '+mp+'. Vai querer?':'Temos '+nm+', que está '+mp+'. Posso anotar o seu pedido para '+u+'?'; };
   await ctx.route(SCRIPT,async r=>{ const b=JSON.parse(r.request().postData()||'{}'); chamadas.push(b); let out;
     if(b.acao==='status') out={ok:true,chave:true,uso:0,limite:100};
     else if(b.acao==='redigir2'&&velho) out={erro:'ação desconhecida'};
     else { const tx={}; (b.itens||[]).forEach((f,i)=>{ const p=(f.produtos||[])[0]||{}, nm=p.nome||'produto';
         tx[f.id]= modo==='valor'?'O '+nm+' está R$ 50,00 o quilo. Vai querer?' : modo==='marca'?'O '+nm+' está com [desconto] hoje. Vai querer?' : modo==='dia'?'Quinta pede '+nm+'. Vai querer?' : modo==='dois'?'O '+nm+' e '+(((f.produtos||[])[1]||{}).nome||'a alcatra em bife')+' estão por [preço]. Vai querer?' : modo==='inicio'?'[hoje] pede '+nm+'.'+(p.marcaPreco?' Está '+p.marcaPreco+'.':'')+' Vai querer para o almoço desta semana?' : modo==='marcaVelha'?'Vai querer '+nm+' [neste dia]?' : modo==='preco2'?'Vai querer '+nm+'? Está [preço 2].'
-          : b.acao==='redigir2'?(p.marcaPreco?nm.charAt(0).toUpperCase()+nm.slice(1)+' está '+p.marcaPreco+'. Vai querer para o almoço desta semana?':'Vai querer '+nm+' para o almoço desta semana?') : 'Vai precisar de '+nm+' essa semana?'; });
+          : b.acao==='redigir2'&&modo!=='igual'?fala(nm,p.marcaPreco) : b.acao==='redigir2'?(p.marcaPreco?nm.charAt(0).toUpperCase()+nm.slice(1)+' está '+p.marcaPreco+'. Vai querer para o almoço desta semana?':'Vai querer '+nm+' para o almoço desta semana?') : 'Vai precisar de '+nm+' essa semana?'; });
       out={ok:true,v:b.acao==='redigir2'?2:undefined,textos:tx,barrados:{},uso:1,limite:100,modelo:b.acao==='redigir2'?'claude-opus-5-5':'claude-haiku-5-5'}; }
     r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(out)}); });
   const limpaRed=o=>{ if(!o||typeof o!=='object') return; Object.keys(o).forEach(k=>{ if(k==='redacao') delete o[k]; else limpaRed(o[k]); }); };
@@ -36,6 +41,14 @@ const SCRIPT=/script\.google\.com\/macros/;
   const det=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, c=P.S.model.lista.filter(x=>x.loja==='CORONEL')[3], sg=P.sgPronta(c,'pronta:dia:repor'); return [A.agAbId(c,sg,'dia','repor'),A.agAbId(c,sg,'dia','repor')]; }); ok(det[0]===det[1],'a abordagem do cliente é sempre a mesma na semana (não depende de sorte)');
   // 3. a IA escreve fato por conta própria = volta para o texto fixo
   for(const [md,nome] of [['valor','valor em reais escrito pela IA'],['marca','marca inventada'],['dia','dia da semana escrito pela IA (errado)'],['preco2','preço de produto que não foi citado']]){ modo=md; await prep(true); g=await gerar(6); ok(g.itens.length>=4&&g.itens.every(x=>x.red==='fixo'&&!/R\$ 50|\[|quinta/i.test(x.msg)),nome+': não passa, o cliente fica com o texto fixo ('+(g.itens[0]||{}).bar+')'); }
+  modo='bom';
+  // 3a. texto igual entre clientes do mesmo lote (coordenação 18/12): o segundo é pedido de novo uma vez, com outro jeito de escrever
+  modo='igual'; chamadas.length=0; await prep(true); g=await gerar(40); const ig1=g.itens.filter(x=>x.red==='ia'), igF=g.itens.filter(x=>/texto igual/.test(x.bar)); const cps=new Set(ig1.map(x=>x.cache));
+  ok(igF.length>=3&&cps.size===ig1.length,'texto igual no lote: só o primeiro de cada texto sai, '+igF.length+' são pedidos de novo ('+ig1.length+' saem, '+cps.size+' textos diferentes)');
+  const f1=[].concat(...chamadas.filter(x=>x.acao==='redigir2').map(x=>x.itens)); chamadas.length=0; g=await gerar(40); const f2=[].concat(...chamadas.filter(x=>x.acao==='redigir2').map(x=>x.itens));
+  const mud=f2.filter(f=>{ const a=f1.find(q=>q.id===f.id); return a&&a.abordagem!==f.abordagem; }).length;
+  ok(f2.length===igF.length&&f2.every(f=>/texto igual/.test(f.evitar||''))&&mud>=Math.ceil(f2.length*0.6),'na 2ª vez a ficha avisa do texto igual e '+mud+' de '+f2.length+' vão com outro molde');
+  ok(g.itens.every(x=>x.red==='ia'&&x.ok),'se ainda sair igual na 2ª vez, a mensagem sai (o limite do lote fica com o porteiro) ('+g.itens.filter(x=>x.red!=='ia').slice(0,2).map(x=>x.bar).join('|')+')');
   modo='bom';
   // 3b. achados da revisão independente
   modo='dois'; chamadas.length=0; await prep(true); g=await gerar(12); const doisP=g.itens.filter(x=>/ e /.test(x.cache||'')||x.bar);
