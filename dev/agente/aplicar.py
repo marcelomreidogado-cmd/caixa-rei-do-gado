@@ -59,6 +59,9 @@ um("var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia'}), txt=textoFi
    "var r=comporMsg(cv,{corpo:corpo,seed:c.chave+'|'+hoje()+'|ia',vars:v2?agSaud(c):null}), txt=textoFinal(r.txt,{itens:sel}); var agR=agResolver(txt,agM,sel); if(agR.erro) return no(agR.erro); txt=agR.txt;")
 um("var oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), sel=[], mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); if(mot) return no(mot);",
    "var oA=rdObjEf(sg,obj), pode=rdProdutos(c,sg,obj), sel=[], mot=''; AGN.vt=!!v2&&obj==='voltar'; try{ mot=rdRegrasCorpo(corpo,c,linha,oA,pode,lj,sel); }finally{ AGN.vt=false; } if(mot) return no(mot); if(v2){ var mX=agExtra(corpo,c,sg,linha,obj,sel,agM); if(mX) return no(mX); } /* regras só do redator novo */")
+# 18/12 (Marcelo: "falar mais sobre a linha"): com o redator novo ligado, apresentar e boas-vindas levam dois produtos de entrada
+mig("var n=obj==='repor'||obj==='voltar'||((obj==='apresentar'||obj==='boasvindas')&&agLigado((sg&&sg.loja)||(c&&c.loja)||''))?2:1; return itensOferta(its).slice(0,n); }","var agL2=(obj==='apresentar'||obj==='boasvindas')&&agLigado((sg&&sg.loja)||(c&&c.loja)||''); if(agL2&&ces.itens&&ces.itens.length>1&&its.length){ var k0=its[0].chave; its=[its[0]].concat(ces.itens.filter(function(x){ return x.chave!==k0; })); } /* a mensagem fixa cita um; a ficha do redator novo leva também o segundo produto de entrada da linha */ var n=obj==='repor'||obj==='voltar'||agL2?2:1; return itensOferta(its).slice(0,n); }")
+um("var n=obj==='repor'||obj==='voltar'?2:1; return itensOferta(its).slice(0,n); }","var agL2=(obj==='apresentar'||obj==='boasvindas')&&agLigado((sg&&sg.loja)||(c&&c.loja)||''); if(agL2&&ces.itens&&ces.itens.length>1&&its.length){ var k0=its[0].chave; its=[its[0]].concat(ces.itens.filter(function(x){ return x.chave!==k0; })); } /* a mensagem fixa cita um; a ficha do redator novo leva também o segundo produto de entrada da linha */ var n=obj==='repor'||obj==='voltar'||agL2?2:1; return itensOferta(its).slice(0,n); }")
 um("vh:'ia:'+obj,redator:'ia',nVersoes:0,versao:0});","vh:'ia:'+obj,redator:'ia',abordagem:e.v===2?agAbId(c,sg,linha,obj,e):(sg.abordagem||''),nVersoes:0,versao:0});")
 um("apr=aprendidasRq().filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')","apr=(agLigado(c.loja)?[]:aprendidasRq()).filter(function(x){ return !autoProibido(x.t)&&aprOk(x,c,'reativar_inativo')")
 # revisão da etapa 2: marcas só em texto do redator novo; reprovado pode ser pedido de novo 1 vez; salvar as Regras não apaga config/redator.v2
@@ -70,7 +73,10 @@ um("|BISTECA|COPA|PALETA|","|BISTECA|COPA(?!LOMBO)|PALETA|")
 # produto de entrada varia por cliente e por semana (antes era sempre o 1º do ranking: sobrecoxa temperada em quase todas)
 um("if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }\n  R.novidade=ent[0]||null;",
    "if(!t.ok) continue; visN[k]=1; ent.push(clItem(rank[i],true)); }\n  if((obj==='apresentar'||obj==='boasvindas')&&ent.length>1){ var entG=hashN('ent|'+c.chave+'|'+agSemana())%ent.length; ent=ent.slice(entG).concat(ent.slice(0,entG)); } ent=ent.slice(0,nMaxE); /* 17/12: gira entre os 5 primeiros */\n  R.novidade=ent[0]||null;")
-um("ent=[], visN={}, nMax=obj==='apresentar'?3:1;","ent=[], visN={}, nMaxE=obj==='apresentar'?3:1, nMax=(obj==='apresentar'||obj==='boasvindas')?5:nMaxE;")
+mig("nMaxE=obj==='apresentar'?3:1, nMax=","nMaxE=obj==='apresentar'?3:(obj==='boasvindas'&&agLigado(loja||c.loja)?2:1), nMax=")
+um("ent=[], visN={}, nMax=obj==='apresentar'?3:1;","ent=[], visN={}, nMaxE=obj==='apresentar'?3:(obj==='boasvindas'&&agLigado(loja||c.loja)?2:1), nMax=(obj==='apresentar'||obj==='boasvindas')?5:nMaxE;")
+# 18/12 (Marcelo: "falar mais sobre a linha do dia a dia"): com o redator novo ligado, as boas-vindas levam dois produtos de entrada da linha
+um("var lista=hab.slice(0,3).concat(obj==='apresentar'?ent:ent.slice(0,1))","var lista=hab.slice(0,3).concat((obj==='apresentar'||(obj==='boasvindas'&&agLigado(loja||c.loja)))?ent:ent.slice(0,1))")
 # Marcelo 17/12 (tarde): o nome tem de ser o do subproduto que o cliente compra, porque o preço é de cada um (patinho em peça 69,90 x moído 72,90 x estrogonofe 74,90)
 um("'PATINHO PECA':'patinho'","'PATINHO PECA':'patinho em peça','PATINHO HB':'patinho para hambúrguer'")
 um("'ALCATRA PECA':'alcatra'","'ALCATRA PECA':'alcatra em peça'")
@@ -97,6 +103,8 @@ um("S.cfg.agente=out.cfg; await salvarCfg('agente',out.cfg);","S.cfg.agente=out.
 um("return cab+pnAtencao(R)+pdPainelBloco()+kp+","return cab+pnAtencao(R)+pdPainelBloco()+agnPainelBloco()+kp+")
 um("var inst=null; ['CORONEL','CORREAS','BINGEN'].some(function(l){ var i=uazInst(l); if(i&&!travado(l)){ inst=i; return true; } return false; }); if(!inst) return; AL.rodando=true;","var inst=agnAlertaInst(); if(!inst) return; AL.rodando=true;")
 um("if(idade>24*3600e3){ try{ await fb('PATCH','alertas/'+ks[i],{st:'velho'}); }catch(e){} continue; }","if(idade>24*3600e3){ try{ await fb('PATCH','alertas/'+ks[i],{st:'velho'}); }catch(e){} continue; } if(inst.agnReserva&&idade<20*60e3) continue;")
+# 18/12: com o redator novo, apresentar e boas-vindas podem citar dois produtos da linha
+um("if(sel.length>(obj==='repor'||obj==='voltar'?2:1)) return no('produtos demais');","if(sel.length>(obj==='repor'||obj==='voltar'||(!!v2&&(obj==='apresentar'||obj==='boasvindas'))?2:1)) return no('produtos demais');")
 if len(sys.argv)>2:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))
