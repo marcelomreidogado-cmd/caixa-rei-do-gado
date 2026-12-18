@@ -38,6 +38,12 @@ const roda=()=>{ const A=window.__ag, P=window.__pt, m=P.S.model, o={mold:{},rui
   o.rep=[]; let nR=0; m.lista.forEach(c=>{ if(nR>=40) return; const ab=A.agAbordagem(c,'dia','voltar',true,1); if(!ab||ab.id==='livre') return; nR++; const txt=({aconteceu:'Notamos que você não tem comprado. Aconteceu alguma coisa?',porque:'Teve algum motivo?',faltou:'Ficou faltando alguma coisa da nossa parte?',ouvir:'O que a gente pode fazer para você voltar a comprar?',lembramos:'Lembramos de você.'})[ab.id];
     const reg={id:'r'+nR,em:new Date(Date.now()-9*864e5).toISOString(),dia:new Date(Date.now()-9*864e5).toISOString().slice(0,10),tipo:'uazapi',msg:'Bom dia! '+(txt||'x'),chaves:P.chavesContato(c),lojaCli:c.loja,envioLoja:c.loja,redator:'ia',abordagem:'ag:'+ab.id+'/livre@voltar'};
     P.S.contatos.push(reg); const idx={}; P.S.contatos.forEach(x=>(x.chaves||[]).forEach(k=>(idx[k]=idx[k]||[]).push(x))); P.S.contatosIdx=idx; const vis=P.contatosDe(c).some(h=>h.id===reg.id); if(!vis){ o.rep.push(['?','registro não visto']); return; } const ab2=A.agAbordagem(c,'dia','voltar',true,1); o.rep.push([ab.id,ab2.id]); });
+  /* 18/12 (Marcelo: pensar mais em não repetidas): parecida com o histórico não sai; uso não repete; nome filé de frango */
+  o.par=[]; try{ const c=m.lista.find(c=>c.loja==='CORONEL'&&!P.contatosDe(c).length); const dia=new Date(Date.now()-9*864e5).toISOString();
+    const reg={id:'pz1',em:dia,dia:dia.slice(0,10),tipo:'uazapi',msg:'Bom dia, Ana!\nO patinho moído está por R$ 72,90 o kg. Vai querer para o almoço desta semana?\nJay · Rei do Gado Coronel',chaves:P.chavesContato(c),lojaCli:c.loja,envioLoja:c.loja};
+    P.S.contatos.push(reg); const idx={}; P.S.contatos.forEach(x=>(x.chaves||[]).forEach(k=>(idx[k]=idx[k]||[]).push(x))); P.S.contatosIdx=idx;
+    o.par=[!!A.agParecida('O patinho moído está por [preço]. Vai querer para o jantar desta semana?',c), !!A.agParecida('Para as receitas desta semana, o patinho moído está por [preço]. Posso anotar o seu pedido?',c), !!A.agParecida('O filé de frango está por [preço]. Posso anotar o seu pedido para as refeições desta semana?',c)];
+    o.usoRep=A.agUso(c,'dia'); o.frango=A.nomeNatural('FRANGO BIFE'); o.usos=A.AG.USO.length; }catch(e){ o.erros.push('parecida '+e.message); }
   return o; };
 (async()=>{ const br=await B.chromium.launch(); let tot={};
   for(const ag of [['2026-12-18T10:30','sexta 10h30'],['2026-12-19T16:30','sábado 16h30']]){ const {pg,errs}=await B.abrir(br,{agora:ag[0],dados}); console.log('== '+ag[1]);
@@ -46,6 +52,8 @@ const roda=()=>{ const A=window.__ag, P=window.__pt, m=P.S.model, o={mold:{},rui
     const pass=r.ruins.filter(x=>/^PASSOU/.test(x[1])); ok(r.ruins.length>0&&!pass.length,ag[1]+': frases reprovadas pelo Marcelo são recusadas ('+r.ruins.length+') '+JSON.stringify(pass.slice(0,3)));
     const tipos={}; r.ruins.forEach(x=>tipos[x[0]]=x[1]); console.log('   recusas:',JSON.stringify(tipos));
     ok(r.rep.length>0&&r.rep.every(x=>x[0]!==x[1]),ag[1]+': molde usado numa das 3 últimas não volta para o mesmo cliente ('+r.rep.length+') '+JSON.stringify(r.rep.filter(x=>x[0]===x[1]).slice(0,3)));
+    ok(r.par[0]===true&&r.par[1]===false&&r.par[2]===false,ag[1]+': mensagem quase igual à que o cliente já recebeu é recusada; com outras palavras ou outro produto passa '+JSON.stringify(r.par));
+    ok(r.usoRep&&r.usoRep.indexOf('almoço desta')<0||/almoço e o jantar/.test(r.usoRep),ag[1]+': o uso da última mensagem não volta ('+r.usoRep+')'); ok(r.frango==='filé de frango'&&r.usos===5,ag[1]+': nome "filé de frango" e 5 usos ('+r.frango+', '+r.usos+')');
     ok(!r.erros.length,ag[1]+': sem erro '+r.erros.slice(0,2).join(' | ')); ok(!errs.length,ag[1]+': sem erro na página '+errs.slice(0,2).join(' | ')); await pg.close(); }
   Object.keys(tot).sort().forEach(k=>ok(tot[k].n>0&&tot[k].ok===tot[k].n,'molde '+k+': frase natural passa ('+tot[k].ok+'/'+tot[k].n+')'));
   const need=['repor.semana','repor.pedido','voltar.aconteceu','voltar.porque','voltar.faltou','voltar.ouvir','voltar.lembramos','churrasco.pergunta','churrasco.sefor','churrasco.reunir']; need.forEach(k=>ok(tot[k]&&tot[k].n>0,'molde '+k+' apareceu na base de teste'));
