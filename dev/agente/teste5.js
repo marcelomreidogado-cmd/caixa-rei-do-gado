@@ -25,7 +25,7 @@ const B=require('./base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c) OK++; 
   ok(r.R.ab.semana.n===r.nS&&r.R.ab.semana.comp===0&&r.R.ab.semana.rs===0,'R$ zero para o jeito que não vendeu');
   ok(r.R.pesos.repor.pedido>3&&r.R.pesos.repor.pedido<=6,'quem vendeu ganha peso, no máximo o dobro ('+r.R.pesos.repor.pedido+')');
   ok(r.R.pesos.repor.semana<3&&r.R.pesos.repor.semana>=1.5,'quem não vendeu perde peso, no máximo a metade ('+r.R.pesos.repor.semana+')');
-  ok(r.R.pesos.repor.dupla===2&&r.R.pesos.repor.dia===1,'jeito sem envio fica no peso inicial');
+  ok(r.R.pesos.repor.dupla===2&&r.R.pesos.repor.uso===3,'jeito sem envio fica no peso inicial');
   ok(r.grav&&r.aprend&&r.lojasCfg.CORONEL===true,'gravar os pesos não desliga nem liga loja');
   ok(r.sortDepois.pedido>r.sortAntes.pedido&&(r.sortDepois.semana||0)<r.sortAntes.semana,'o sorteio usa mais o que vendeu ('+JSON.stringify(r.sortAntes)+' → '+JSON.stringify(r.sortDepois)+')');
   ok(r.html>200&&r.htmlTxt,'bloco do Painel aparece');
