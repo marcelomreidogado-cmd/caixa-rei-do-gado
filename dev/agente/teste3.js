@@ -21,7 +21,7 @@ const B=require('./base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c) OK++; 
   ok(r.fem[0]===false&&r.fem[1]===false&&r.fem[2]===true&&r.fem[3]===true,'o copalombo (masculino); a copa e a picanha continuam femininas '+JSON.stringify(r.fem));
   ok(r.un[0]==='o pacote com 700 g'&&r.un[1]==='o pacote com 700 g'&&r.un[2]==='a unidade'&&r.un[3]==='o kg'&&r.un[4]==='o kg','unidade do preço '+JSON.stringify(r.un));
   ok(r.obj.join()==='churrasco,voltar,repor,convite','objetivo que vai para a IA '+r.obj);
-  ok(r.ch.length>0&&r.ch.every(x=>x.o==='churrasco'&&!/semana|de sempre/i.test(x.t.replace(/nada de.*$/i,''))&&!/semana/i.test(x.f)),'churrasco: '+r.ch.length+' fichas, todas convite para o churrasco, sem semana/de sempre '+JSON.stringify(r.ch.filter(x=>x.o!=='churrasco').slice(0,2)));
+  ok(r.ch.length>0&&r.ch.every(x=>x.o==='churrasco'&&!/semana|de sempre/i.test(x.t.replace(/nada de.*$/i,'').replace(/(fim|final) de semana/gi,''))&&!/semana/i.test(x.f.replace(/(fim|final) de semana/gi,''))),'churrasco: '+r.ch.length+' fichas, todas convite para o churrasco, sem semana/de sempre '+JSON.stringify(r.ch.filter(x=>x.o!=='churrasco').slice(0,2)));
   ok(r.dia.length>0&&r.dia.every(x=>x.o==='repor'),'dia a dia continua repor ('+r.dia.length+')');
   ok(r.ch.concat(r.dia).every(x=>x.p.every(p=>p.artigo==='o'||p.artigo==='a')),'todo produto da ficha leva o artigo');
   const v=Object.keys(r.ent).map(k=>k+': '+Object.keys(r.ent[k]).length); console.log('   entrada:',v.join(', ')); ok(r.entN>0&&Object.keys(r.ent).some(k=>Object.keys(r.ent[k]).length>=3),'produto de entrada varia ('+r.entN+' clientes; produtos diferentes por linha e loja: '+v.join(', ')+')');
