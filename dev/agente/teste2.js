@@ -19,7 +19,7 @@ const SCRIPT=/script\.google\.com\/macros/;
       out={ok:true,v:b.acao==='redigir2'?2:undefined,textos:tx,barrados:{},uso:1,limite:100,modelo:b.acao==='redigir2'?'claude-opus-5-5':'claude-haiku-5-5'}; }
     r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(out)}); });
   const limpaRed=o=>{ if(!o||typeof o!=='object') return; Object.keys(o).forEach(k=>{ if(k==='redacao') delete o[k]; else limpaRed(o[k]); }); };
-  const prep=async(v2)=>{ limpaRed(F.db); return pg.evaluate(v2=>{ const A=window.__ag, P=window.__pt; P.S.cfg.redator={ligado:true,v2:v2?{lojas:{CORONEL:true}}:null}; localStorage.setItem('cesta_rd_info',JSON.stringify({chave:true,em:Date.now()})); A.RD.info=null; A.RD.pausa=null; A.RD.d={}; A.RD.pend={}; A.RD.lido=A.RD.dia; A.AG.velho=0; P.S._gv=(P.S._gv||0)+1; (P.S.model.lista||[]).forEach(c=>{ delete c._rdM; }); },v2); };
+  const prep=async(v2)=>{ limpaRed(F.db); return pg.evaluate(v2=>{ const A=window.__ag, P=window.__pt; P.S.cfg.redator={ligado:true,v2:v2?{lojas:{CORONEL:true}}:null}; localStorage.setItem('cesta_rd_info',JSON.stringify({chave:true,em:Date.now()})); A.RD.info=null; A.RD.pausa=null; A.RD.d={}; A.RD.pend={}; A.RD.lido=A.RD.dia; A.AG.velho=0; A.AG.PARECIDA_LOTE=window.__parLote||1.01; P.S._gv=(P.S._gv||0)+1; (P.S.model.lista||[]).forEach(c=>{ delete c._rdM; }); },v2); };
   const gerar=async(n)=>{ const p=pg.evaluate(async n=>{ const A=window.__ag, P=window.__pt, m=P.S.model, out={itens:[],semMsg:0};
       const its=[]; m.lista.forEach(c=>{ if(c.loja!=='CORONEL'||its.length>=n) return; let sg; try{ sg=P.sgPronta(c,'pronta:dia:repor'); }catch(e){ return; } if(!sg||!sg.mensagem||sg.semTema){ out.semMsg++; return; } if(!A.rdProdutos(c,sg,'repor').length) return; if(A.rdComparacao(c)||!P.podeSair(c,sg,'pronta:dia:repor',{}).ok) return; /* grupo de comparação (10% no fixo) e grupo de controle ficam fora da prova */ its.push({c:c,sg:sg,linha:'dia',obj:'repor'}); });
       out.feitos=await A.rdGerar(its); P.S._gv++; out.itens=its.map(x=>{ const s2=P.sgPronta(x.c,'pronta:dia:repor'), e=A.RD.d[A.rdChave(x.c,'dia','repor')]||{}; const ps=P.podeSair(x.c,s2,'pronta:dia:repor',{}); return {nome:x.c.nome,chave:x.c.chave,red:s2.redator,bar:s2.redBarrado||'',ab:s2.abordagem||'',msg:P.textoFinal(s2.mensagem,s2),ok:ps.ok,mot:ps.ok?'':ps.tipo+': '+ps.motivo,cache:e.t||e.x||'',preco:(A.agPreco(A.rdProdutos(x.c,x.sg,'repor')[0],'CORONEL')||{}).txt||''}; }); out.pausa=A.RD.pausa&&A.RD.pausa.motivo||''; out.erro=A.RD.erro||''; return out; },n);
@@ -49,6 +49,12 @@ const SCRIPT=/script\.google\.com\/macros/;
   const mud=f2.filter(f=>{ const a=f1.find(q=>q.id===f.id); return a&&a.abordagem!==f.abordagem; }).length;
   ok(f2.length===igF.length&&f2.every(f=>/texto igual/.test(f.evitar||''))&&mud>=Math.ceil(f2.length*0.6),'na 2ª vez a ficha avisa do texto igual e '+mud+' de '+f2.length+' vão com outro molde');
   ok(g.itens.every(x=>x.red==='ia'&&x.ok),'se ainda sair igual na 2ª vez, a mensagem sai (o limite do lote fica com o porteiro) ('+g.itens.filter(x=>x.red!=='ia').slice(0,2).map(x=>x.bar).join('|')+')');
+  // 3b. 19/12: texto quase igual (mesmo molde, só muda o produto ou o uso) entre clientes do mesmo lote também é pedido de novo uma vez
+  modo='bom'; await pg.evaluate(()=>{ window.__parLote=0.7; }); chamadas.length=0; await prep(true); g=await gerar(40); const pF=g.itens.filter(x=>/parecido/.test(x.bar||'')), pI=g.itens.filter(x=>x.red==='ia');
+  ok(pF.length>=1&&pI.length>=1,'texto parecido no lote: '+pF.length+' pedidos de novo, '+pI.length+' saem');
+  chamadas.length=0; g=await gerar(40); const p2=[].concat(...chamadas.filter(x=>x.acao==='redigir2').map(x=>x.itens));
+  ok(p2.length===pF.length&&p2.every(f=>/quase igual/.test(f.evitar||'')),'na 2ª vez a ficha avisa do texto parecido ('+p2.length+')');
+  await pg.evaluate(()=>{ window.__parLote=0; });
   modo='bom';
   // 3b. achados da revisão independente
   modo='dois'; chamadas.length=0; await prep(true); g=await gerar(12); const doisP=g.itens.filter(x=>/ e /.test(x.cache||'')||x.bar);
