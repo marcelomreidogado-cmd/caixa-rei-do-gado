@@ -20,7 +20,7 @@ const B=require('./base.js'), fs=require('fs'), path=require('path'); let OK=0, 
       o.un=[A.agUn({produto:'LING CUIABANA SEARA GOURMET'},'un'),A.agUn({produto:'LINGUA DEFUMADA'},'un'),A.agUn({produto:'NABRASA PERNIL PACOTE 0,700G'},'a unidade')]; o.sec=['LING COSTELA VPJ','COXINHA TEMP','CORACAO ESPETO TEMP','LINGUA DEFUMADA','PICANHA ANGUS','NABRASA PERNIL PACOTE 0,700G'].map(A.agSecund); o.natP=A.nomeNatural('NABRASA PERNIL PACOTE 0,700G');
       o.nat=['PICANHA ESTANCIA LEVE','PICANHA PULL GRILL','SOBRECOXA TEMPERADA'].map(A.nomeNatural);
       const c1=cl('ZELIA'), sg=P.sgPronta(c1,'pronta:dia:voltar'), b=A.agBriefDe(c1,sg,'dia','voltar'); o.b1={ab:b.abordagem,obj:b.objetivo,pO:!!b.precoObrig,fe:b.fecho,p:b.produtos};
-      const tx=b.precoObrig?'Lembramos de você. O patinho moído está por [preço]. Vai querer nesta semana?':'Faz um tempo que você não leva o patinho moído. Aconteceu alguma coisa?';
+      const tx=b.precoObrig?'Faz um tempo que você não leva o patinho moído. Ele está por [preço]. Aconteceu alguma coisa?':'Faz um tempo que você não leva o patinho moído. Aconteceu alguma coisa?';
       const v1=A.rdMontar(c1,sg,'dia','voltar',tx,true), v0=A.rdMontar(c1,sg,'dia','voltar','Faz um tempo que você não leva o patinho moído. Vai querer?',false), v2=A.rdMontar(c1,sg,'dia','voltar','Você sumiu. Quer de novo o patinho moído?',true), v3=A.rdMontar(c1,sg,'dia','voltar',tx.replace('patinho moído','patinho em peça'),true);
       o.v=[v1.ok?'OK '+v1.txt.split('\n')[0]:v1.motivo,v0.ok?'PASSOU':v0.motivo,v2.ok?'PASSOU':v2.motivo,v3.ok?'PASSOU':v3.motivo];
       const c2=cl('ZULMIRA'), sg2=P.sgPronta(c2,'pronta:dia:repor'), b9=A.agBriefDe(c2,sg2,'dia','repor'), pr9=b9.precoObrig?', que está por [preço]':'';
