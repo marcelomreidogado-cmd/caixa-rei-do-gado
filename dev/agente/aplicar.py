@@ -121,6 +121,7 @@ um("if(sel.length>(obj==='repor'||obj==='voltar'?2:1)) return no('produtos demai
 um("if(rdComparacao(c)) return Object.assign({},sg,{redator:'fixo',redGrupo:'comp'});","if(rdComparacao(c)&&!agLigado(lj)) return Object.assign({},sg,{redator:'fixo',redGrupo:'comp'});")
 # 19/12: no lote (entrada da fila), cliente sem texto da IA em loja com o agente novo fica fora (não vai texto fixo); na tela ele continua aparecendo para a IA escrever
 um("    var ps=podeSair(c,g,ctxCli(c,g),Object.assign({},optL.pausaOk?{pausaOk:true}:{},dDe[c.chave]?{data:dDe[c.chave]}:{})); if(ps.ok) return true; /* v5.10: porta única */","    if(g&&g.redator==='fixo'&&ptSistema(g)&&agLigado(g.loja||c.loja||'')&&!g.editadoEquipe){ var mtF='sem texto da IA hoje (o agente novo não manda texto fixo)'; foraT[mtF]=(foraT[mtF]||0)+1; return false; } var ps=podeSair(c,g,ctxCli(c,g),Object.assign({},optL.pausaOk?{pausaOk:true}:{},dDe[c.chave]?{data:dDe[c.chave]}:{})); if(ps.ok) return true; /* v5.10: porta única */")
+um("    for(var i=0;i<alvo.length;i+=RD_POR_CHAMADA){","    try{ if(typeof agPosLote==='function') agPosLote(alvo); }catch(e){} /* 19/12: rodízio de moldes no lote */\n    for(var i=0;i<alvo.length;i+=RD_POR_CHAMADA){")
 if len(sys.argv)>2:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%sys.argv[2],s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',len(s))
