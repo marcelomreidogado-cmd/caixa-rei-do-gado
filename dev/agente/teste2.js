@@ -9,13 +9,13 @@ const SCRIPT=/script\.google\.com\/macros/;
   const USOS=['o almoço desta semana','o jantar desta semana','as refeições desta semana','o almoço e o jantar desta semana'], vez={};
   const fala=(nm,mp)=>{ const i=vez[nm]=(vez[nm]||0)+1, u=USOS[i%4], j=Math.floor(i/4)%3, N=nm.charAt(0).toUpperCase()+nm.slice(1);
     if(!mp) return j===0?'Vai querer '+nm+' para '+u+'?':j===1?'Para '+u+', vai querer '+nm+'?':'Temos '+nm+' para '+u+'. Vai querer?';
-    return j===0?N+' está '+mp+'. Vai querer para '+u+'?':j===1?'Para '+u+', '+nm+' está '+mp+'. Vai querer?':'Temos '+nm+', que está '+mp+'. Posso anotar o seu pedido para '+u+'?'; };
+    return j===0?N+' está '+(mp?'por ':'')+mp+'. Vai querer para '+u+'?':j===1?'Para '+u+', '+nm+' está '+(mp?'por ':'')+mp+'. Vai querer?':'Temos '+nm+', que está '+(mp?'por ':'')+mp+'. Posso anotar o seu pedido para '+u+'?'; };
   await ctx.route(SCRIPT,async r=>{ const b=JSON.parse(r.request().postData()||'{}'); chamadas.push(b); let out;
     if(b.acao==='status') out={ok:true,chave:true,uso:0,limite:100};
     else if(b.acao==='redigir2'&&velho) out={erro:'ação desconhecida'};
     else { const tx={}; (b.itens||[]).forEach((f,i)=>{ const p=(f.produtos||[])[0]||{}, nm=p.nome||'produto';
         tx[f.id]= modo==='valor'?'O '+nm+' está R$ 50,00 o quilo. Vai querer?' : modo==='marca'?'O '+nm+' está com [desconto] hoje. Vai querer?' : modo==='dia'?'Quinta pede '+nm+'. Vai querer?' : modo==='dois'?'O '+nm+' e '+(((f.produtos||[])[1]||{}).nome||'a alcatra em bife')+' estão por [preço]. Vai querer?' : modo==='inicio'?'[hoje] pede '+nm+'.'+(p.marcaPreco?' Está '+p.marcaPreco+'.':'')+' Vai querer para o almoço desta semana?' : modo==='marcaVelha'?'Vai querer '+nm+' [neste dia]?' : modo==='preco2'?'Vai querer '+nm+'? Está [preço 2].'
-          : b.acao==='redigir2'&&modo!=='igual'?fala(nm,p.marcaPreco) : b.acao==='redigir2'?(p.marcaPreco?nm.charAt(0).toUpperCase()+nm.slice(1)+' está '+p.marcaPreco+'. Vai querer para o almoço desta semana?':'Vai querer '+nm+' para o almoço desta semana?') : 'Vai precisar de '+nm+' essa semana?'; });
+          : b.acao==='redigir2'&&modo!=='igual'?fala(nm,p.marcaPreco) : b.acao==='redigir2'?(p.marcaPreco?nm.charAt(0).toUpperCase()+nm.slice(1)+' está por '+p.marcaPreco+'. Vai querer para o almoço desta semana?':'Vai querer '+nm+' para o almoço desta semana?') : 'Vai precisar de '+nm+' essa semana?'; });
       out={ok:true,v:b.acao==='redigir2'?2:undefined,textos:tx,barrados:{},uso:1,limite:100,modelo:b.acao==='redigir2'?'claude-opus-5-5':'claude-haiku-5-5'}; }
     r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(out)}); });
   const limpaRed=o=>{ if(!o||typeof o!=='object') return; Object.keys(o).forEach(k=>{ if(k==='redacao') delete o[k]; else limpaRed(o[k]); }); };
