@@ -48,7 +48,7 @@ const SCRIPT=/script\.google\.com\/macros/;
   const f1=[].concat(...chamadas.filter(x=>x.acao==='redigir2').map(x=>x.itens)); chamadas.length=0; g=await gerar(40); const f2=[].concat(...chamadas.filter(x=>x.acao==='redigir2').map(x=>x.itens));
   const mud=f2.filter(f=>{ const a=f1.find(q=>q.id===f.id); return a&&a.abordagem!==f.abordagem; }).length;
   ok(f2.length===igF.length&&f2.every(f=>/texto igual/.test(f.evitar||''))&&mud>=Math.ceil(f2.length*0.6),'na 2ª vez a ficha avisa do texto igual e '+mud+' de '+f2.length+' vão com outro molde');
-  ok(g.itens.every(x=>x.red==='ia'&&x.ok),'se ainda sair igual na 2ª vez, a mensagem sai (o limite do lote fica com o porteiro) ('+g.itens.filter(x=>x.red!=='ia').slice(0,2).map(x=>x.bar).join('|')+')');
+  const igS=g.itens.filter(x=>x.red==='ia').map(x=>x.cache); ok(new Set(igS).size===igS.length,'19/12: texto igual nunca sai, nem na 2ª vez ('+igS.length+' saem, '+new Set(igS).size+' diferentes)');
   // 3b. 19/12: texto quase igual (mesmo molde, só muda o produto ou o uso) entre clientes do mesmo lote também é pedido de novo uma vez
   modo='bom'; await pg.evaluate(()=>{ window.__parLote=0.7; }); chamadas.length=0; await prep(true); g=await gerar(40); const pF=g.itens.filter(x=>/parecido/.test(x.bar||'')), pI=g.itens.filter(x=>x.red==='ia');
   ok(pF.length>=1&&pI.length>=1,'texto parecido no lote: '+pF.length+' pedidos de novo, '+pI.length+' saem');
@@ -63,7 +63,7 @@ const SCRIPT=/script\.google\.com\/macros/;
   ok(rep.n>=4&&rep.ex.tent===1&&rep.ex.x==='vazio','texto reprovado sai do cache e pode ser pedido de novo uma vez ('+JSON.stringify(rep.ex)+')');
   const nCh=chamadas.filter(x=>x.acao==='redigir2').length; g=await gerar(12); const rep2=await pg.evaluate(()=>{ const A=window.__ag, ks=Object.keys(A.RD.d).filter(k=>A.RD.d[k]&&A.RD.d[k].x); return {n:ks.length,bar:ks.filter(k=>A.RD.d[k].x==='barrado'&&A.RD.d[k].tent===2).length}; });
   const nCh2=chamadas.filter(x=>x.acao==='redigir2').length; g=await gerar(12); const nCh3=chamadas.filter(x=>x.acao==='redigir2').length;
-  ok(nCh2>nCh&&rep2.bar===rep2.n&&nCh3===nCh2,'2ª reprovação: fica no texto fixo o dia todo e a IA não é paga de novo (chamadas '+nCh+' → '+nCh2+' → '+nCh3+'; barrados '+rep2.bar+' de '+rep2.n+')');
+  ok(nCh2>nCh&&rep2.bar===rep2.n&&nCh3===nCh2,'2ª reprovação: o cliente fica sem mensagem no dia e a IA não é paga de novo (chamadas '+nCh+' → '+nCh2+' → '+nCh3+'; barrados '+rep2.bar+' de '+rep2.n+')');
   modo='inicio'; await prep(true); g=await gerar(6); ok(g.itens.length>=4&&g.itens.every(x=>x.red!=='ia'&&!/Quarta pede/.test(x.msg)),'18/12: corpo que cita o dia com a marca [hoje] é recusado e cai no texto fixo ('+(g.itens[0]||{}).msg+' | '+(g.itens[0]||{}).bar+')');
   modo='marcaVelha'; await prep(false); g=await gerar(6); ok(g.itens.length>=4&&g.itens.every(x=>x.red==='fixo'),'redator novo desligado: marca no texto da IA antiga continua barrada, como antes ('+(g.itens[0]||{}).bar+')');
   modo='bom'; const frm=await pg.evaluate(async()=>{ const P=window.__pt; P.S.cfg.redator={ligado:true,lojas:{CORONEL:true},v2:{lojas:{CORONEL:true},pesos:{repor:{preco:5}}}}; await window.__irTab('ajustes'); await new Promise(r=>setTimeout(r,50)); const el=document.querySelector('#rdLojas'); const f=window.__ag.rdLerForm(); return {tem:!!el,f:f}; });
