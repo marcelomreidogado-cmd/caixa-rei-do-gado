@@ -21,6 +21,9 @@ function nveLojaViva(l){ var b=nveBatLoja(l), ag=Date.now(); if(!b||ag-Date.pars
 function nveSrvOk(s){ return !!(s&&s.v===1&&s.reg&&s.reg.nome&&s.msg&&Array.isArray(s.nks)&&Array.isArray(s.ch)&&s.ch.length); }
 function nveAprovadoHoje(x){ return !!(x&&x.srv&&x.srv.dia===hoje()&&nveSrvOk(x.srv)&&(!S.model||!x.srv.ref||x.srv.ref===S.model.refData)); }
 /* o computador deixa para o Google a mensagem aprovada para hoje (se o Google estiver vivo para a loja) */
+/* v5.25.1 (Marcelo 21/12): automático do dia a dia pela nuvem sai a partir das 9h30 (montado depois = sai na hora) */
+var NVE_AE_H=9.5;
+function nveAeQuando(l,dia){ if(!nveOn(l)) return ''; var q=aeHoraMs(dia,NVE_AE_H); return q>Date.now()?new Date(q).toISOString():''; }
 function nveDeixa(l,x){ return nveOn(l)&&nveLojaViva(l)&&nveAprovadoHoje(x); }
 function nveTiraIdx(l,id){ if(!syncAtivo()) return; fb('DELETE','fila_srv/'+l+'/'+id,undefined,'print=silent').catch(function(){}); }
 /* hora mínima de saída de um item da fila, ou null se ele não pode ser aprovado agora (fica para o caminho de sempre) */
@@ -74,7 +77,7 @@ async function nveAprovarLoja(l){ if(FM.rodando[l]) return 0; var ag=Date.now(),
   finally{ FM.rodando[l]=false; }
   if(!parou){ try{ sh=await fb('GET','fila/'+l,undefined,'shallow=true')||{}; NVE.sig[l]={sig:Object.keys(sh).sort().join(','),em:Date.now(),dia:hoje(),resto:resto}; }catch(e){} } return n; }
 async function nveAprovar(){ if(NVE.rodando||!syncAtivo()||!S.model||foraDoHorario()) return 0; await nveLer();
-  var ls=LOJAS_ENVIO.filter(function(l){ return nveOn(l)&&podeLoja(l)&&(uazInst(l)||!restrito()); }); if(!ls.length) return 0; var n=0; NVE.rodando=true;
+  var ls=LOJAS_ENVIO.filter(function(l){ return nveOn(l)&&podeLoja(l); }); /* v5.25.1: qualquer computador da loja (ou do administrador) confere */ if(!ls.length) return 0; var n=0; NVE.rodando=true;
   try{ for(var i=0;i<ls.length;i++) n+=await nveAprovarLoja(ls[i]); } finally{ NVE.rodando=false; } return n; }
 function nveStatusTxt(l){ if(!nveOn(l)) return 'desligado (sai pelo computador da loja)'; var b=nveBatLoja(l);
   if(!b) return 'ligado · o Google ainda não deu sinal'; var min=Math.round((Date.now()-Date.parse(b.em))/60000);

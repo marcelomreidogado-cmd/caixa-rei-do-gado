@@ -3824,9 +3824,9 @@ function aeFaltaRelatorio(dia){ dia=dia||hoje(); var dR=aeDiaRelatorio(dia); ret
 function aePorque(l,agora){ agora=agora||new Date(); var c=aeCfg(), dia=agora.toLocaleDateString('sv-SE'), h=agora.getHours()+agora.getMinutes()/60;
   if(!aeAtivaHoje(l,dia)) return 'desligado hoje'; if(agora.getDay()===0) return 'domingo';
   if(!aeFusoOk()) return 'o relógio deste computador não está no horário de Brasília';
-  if(h<c.monta) return 'antes das '+aeHora(aeHoraMs(dia,c.monta)); if(h>=AE_ULTIMA_H) return 'depois das '+AE_ULTIMA_H+'h';
+  var moN=nveOn(l)?JANELA.ini:c.monta; if(h<moN) return 'antes das '+aeHora(aeHoraMs(dia,moN)); /* v5.25.1: com a nuvem monta a partir das 9h (sai às 9h30) */ if(h>=AE_ULTIMA_H) return 'depois das '+AE_ULTIMA_H+'h';
   if(foraDoHorario(agora)) return 'fora do horário de envio';
-  if(!uazInst(l)) return 'este computador não envia pela loja'; if(!podeLoja(l)) return 'login de outra loja';
+  if(!uazInst(l)&&!nveOn(l)) return 'este computador não envia pela loja'; if(!podeLoja(l)) return 'login de outra loja'; /* v5.25.1: com a nuvem qualquer computador da loja (ou do administrador) monta */
   if(filaPausada(l)) return 'fila da loja '+filaPausaTxt(l);
   if(!syncAtivo()||!SY.ultima) return 'esperando a 1ª sincronização'; if(!S.model||!S.model.lista) return 'sem a base de clientes';
   if(!PF.ok) return 'esperando os perfis dos clientes (recusas) descerem da nuvem';
@@ -3909,7 +3909,7 @@ async function aeMontar(l,dia){ if(AE.iaEspera[l]&&Date.now()<AE.iaEspera[l]) re
         AE.iaFalta[l]={ok:cobIA.ok,alvo:cobIA.alvo,em:Date.now(),erro:RD.erro||''}; AE.iaEspera[l]=Math.max(Date.now()+AE_IA_REPETE_MS,pausaIA||0); aeIaAvisar(l,cobIA); throw new Error('a IA escreveu só '+cobIA.ok+' de '+cobIA.alvo+' mensagens'+(RD.erro?' ('+RD.erro+')':'')); }
       AE.iaFalta[l]=cobIA&&cobIA.alvo?{ok:cobIA.ok,alvo:cobIA.alvo,em:Date.now(),fim:true}:null;
       var antesF=async function(){ try{ var at=await fb('GET',path); return !!(at&&at.pc===tv.pc&&at.st==='montando'); }catch(e){ return false; } };
-      r=lista.length?(await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',max:restoA,ctxDe:function(c){ return ctxDe[c.chave]; },antes:antesF})||{}):{n:0};
+      r=lista.length?(await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:nveAeQuando(l,dia),max:restoA,ctxDe:function(c){ return ctxDe[c.chave]; },antes:antesF})||{}):{n:0};
       if(r.perdeu){ clearInterval(hbT); AE.st[l]=null; return false; }
       if(listaH.length&&!r.tentar&&!r.erro){ var rH=await loteUazapi(listaH.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',max:restoH,ctxDe:function(c){ return ctxDe[c.chave]; },antes:antesF})||{};
         if(rH.perdeu){ clearInterval(hbT); AE.st[l]=null; return false; }
@@ -3925,7 +3925,8 @@ async function aeMontar(l,dia){ if(AE.iaEspera[l]&&Date.now()<AE.iaEspera[l]) re
   fim=Object.assign(fim,{em:tv.em,fimEm:new Date().toISOString(),pc:tv.pc,nome:tv.nome,linha:'dia',hb:{'.sv':'timestamp'}}); AE.aviso[l]='';
   for(var k=0;k<3;k++){ try{ await fb('PUT',path,fim); break; }catch(e){ await new Promise(function(r5){ setTimeout(r5,2000); }); } } /* revisão M1: tenta gravar a situação até 3 vezes */
   fim.hb=Date.now(); AE.st[l]={dia:dia,v:fim,t:Date.now()}; AE.ult[l]={dia:dia,v:fim};
-  if(fim.n) toast('Envio automático ('+aeLinhasTxt(dia)+') da loja '+tituloProd(l)+': '+fim.n+' mensagem(ns) na fila, saindo agora no ritmo da loja. Para tirar alguém: Acompanhar → Fila.','ok');
+  if(fim.n) toast('Envio automático ('+aeLinhasTxt(dia)+') da loja '+tituloProd(l)+': '+fim.n+' mensagem(ns) na fila, '+(nveOn(l)?'conferidas agora e saindo pelo Google a partir das '+aeHora(aeHoraMs(dia,NVE_AE_H)):'saindo agora no ritmo da loja')+'. Para tirar alguém: Acompanhar → Fila.','ok');
+  if(nveOn(l)) nveAprovar().catch(function(){}); /* v5.25.1: confere na hora, para o computador poder fechar */
   return true; }
 /* simulação só leitura (teste com os dados reais): o mesmo cálculo e a mesma porta, sem trava, sem fila e sem gravar nada */
 async function aeSimular(l,dia){ var t0=Date.now(), P=await aeCartoes(l), t1=Date.now(), dS=dia||hoje(), lista=aeLista(P,l,dS), ctxDe={}, mxA=aeCfg().max, listaH=[], hbX=mxA&&aeHbExtraDia(dS);
@@ -4961,7 +4962,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.25.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.25.1', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -9034,6 +9035,9 @@ function nveLojaViva(l){ var b=nveBatLoja(l), ag=Date.now(); if(!b||ag-Date.pars
 function nveSrvOk(s){ return !!(s&&s.v===1&&s.reg&&s.reg.nome&&s.msg&&Array.isArray(s.nks)&&Array.isArray(s.ch)&&s.ch.length); }
 function nveAprovadoHoje(x){ return !!(x&&x.srv&&x.srv.dia===hoje()&&nveSrvOk(x.srv)&&(!S.model||!x.srv.ref||x.srv.ref===S.model.refData)); }
 /* o computador deixa para o Google a mensagem aprovada para hoje (se o Google estiver vivo para a loja) */
+/* v5.25.1 (Marcelo 21/12): automático do dia a dia pela nuvem sai a partir das 9h30 (montado depois = sai na hora) */
+var NVE_AE_H=9.5;
+function nveAeQuando(l,dia){ if(!nveOn(l)) return ''; var q=aeHoraMs(dia,NVE_AE_H); return q>Date.now()?new Date(q).toISOString():''; }
 function nveDeixa(l,x){ return nveOn(l)&&nveLojaViva(l)&&nveAprovadoHoje(x); }
 function nveTiraIdx(l,id){ if(!syncAtivo()) return; fb('DELETE','fila_srv/'+l+'/'+id,undefined,'print=silent').catch(function(){}); }
 /* hora mínima de saída de um item da fila, ou null se ele não pode ser aprovado agora (fica para o caminho de sempre) */
@@ -9087,7 +9091,7 @@ async function nveAprovarLoja(l){ if(FM.rodando[l]) return 0; var ag=Date.now(),
   finally{ FM.rodando[l]=false; }
   if(!parou){ try{ sh=await fb('GET','fila/'+l,undefined,'shallow=true')||{}; NVE.sig[l]={sig:Object.keys(sh).sort().join(','),em:Date.now(),dia:hoje(),resto:resto}; }catch(e){} } return n; }
 async function nveAprovar(){ if(NVE.rodando||!syncAtivo()||!S.model||foraDoHorario()) return 0; await nveLer();
-  var ls=LOJAS_ENVIO.filter(function(l){ return nveOn(l)&&podeLoja(l)&&(uazInst(l)||!restrito()); }); if(!ls.length) return 0; var n=0; NVE.rodando=true;
+  var ls=LOJAS_ENVIO.filter(function(l){ return nveOn(l)&&podeLoja(l); }); /* v5.25.1: qualquer computador da loja (ou do administrador) confere */ if(!ls.length) return 0; var n=0; NVE.rodando=true;
   try{ for(var i=0;i<ls.length;i++) n+=await nveAprovarLoja(ls[i]); } finally{ NVE.rodando=false; } return n; }
 function nveStatusTxt(l){ if(!nveOn(l)) return 'desligado (sai pelo computador da loja)'; var b=nveBatLoja(l);
   if(!b) return 'ligado · o Google ainda não deu sinal'; var min=Math.round((Date.now()-Date.parse(b.em))/60000);

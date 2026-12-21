@@ -66,6 +66,16 @@ um("if(acao==='reenviar'){ var o={}; o[id]=Object.assign({},f,{st:'aguardando',c
    "if(acao==='reenviar'){ var o={}; o[id]=Object.assign({},f,{st:'aguardando',criado:new Date().toISOString(),fim:null,info:'',res:null,srv:null,envio:null});")
 # 9. nome do estado novo nas telas da fila
 um("ST_FILA={expirando:'Expirando',","ST_FILA={aprovando:'Conferindo',expirando:'Expirando',")
+# 10. v5.25.1 (Marcelo 21/12): com o envio pela nuvem ligado, o automático do dia a dia monta em QUALQUER computador da loja (ou do administrador)
+#     a partir das 9h, só depois do relatório de vendas do dia anterior, e sai pelo Google a partir das 9h30 (NVE_AE_H). Hambúrguer de vontade segue às 16h.
+um("  if(h<c.monta) return 'antes das '+aeHora(aeHoraMs(dia,c.monta));",
+   "  var moN=nveOn(l)?JANELA.ini:c.monta; if(h<moN) return 'antes das '+aeHora(aeHoraMs(dia,moN)); /* v5.25.1: com a nuvem monta a partir das 9h (sai às 9h30) */")
+um("  if(!uazInst(l)) return 'este computador não envia pela loja'; if(!podeLoja(l)) return 'login de outra loja';",
+   "  if(!uazInst(l)&&!nveOn(l)) return 'este computador não envia pela loja'; if(!podeLoja(l)) return 'login de outra loja'; /* v5.25.1: com a nuvem qualquer computador da loja (ou do administrador) monta */")
+um("r=lista.length?(await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:'',max:restoA,",
+   "r=lista.length?(await loteUazapi(lista.map(function(x){ return x.c; }),function(c){ return aeSg(c,ctxDe[c.chave]); },l,'',{auto:dia,quando:nveAeQuando(l,dia),max:restoA,")
+um("  if(fim.n) toast('Envio automático ('+aeLinhasTxt(dia)+') da loja '+tituloProd(l)+': '+fim.n+' mensagem(ns) na fila, saindo agora no ritmo da loja. Para tirar alguém: Acompanhar → Fila.','ok');\n  return true; }",
+   "  if(fim.n) toast('Envio automático ('+aeLinhasTxt(dia)+') da loja '+tituloProd(l)+': '+fim.n+' mensagem(ns) na fila, '+(nveOn(l)?'conferidas agora e saindo pelo Google a partir das '+aeHora(aeHoraMs(dia,NVE_AE_H)):'saindo agora no ritmo da loja')+'. Para tirar alguém: Acompanhar → Fila.','ok');\n  if(nveOn(l)) nveAprovar().catch(function(){}); /* v5.25.1: confere na hora, para o computador poder fechar */\n  return true; }")
 if ver:
     s,n=re.subn(r"VERSAO_CESTA='5\.\d+\.\d+'","VERSAO_CESTA='%s'"%ver,s); assert n==1,'versao'
 open(f,'w',encoding='utf-8').write(s); print('ok',f)
