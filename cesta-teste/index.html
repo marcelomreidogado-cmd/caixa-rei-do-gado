@@ -1604,9 +1604,7 @@ async function podeEnviar(c,promo){ var R=regras(), e=estadoContato(c);
     { alert(c.nome+' recebeu mensagem agora há pouco por outro computador ('+(rm.por||'?')+', '+new Date(rm.em).toLocaleString('pt-BR')+'). Não vamos repetir.'); return false; }
   return true; }
 async function registrarContato(c,tipo,msg,canal,sgx,extra){ var s=sgx||sugestoes(c), agora=new Date();
-  var r={id:'m'+agora.getTime().toString(36)+Math.random().toString(36).slice(2,6),em:agora.toISOString(),dia:hoje(),canal:canal||'cesta',tipo:tipo,por:(S.sync&&S.sync.computador)||'',
-    cod:c.codigo||'',nome:c.nome,chaves:chavesContato(c),produtos:(s.ofertas||s.itens||[]).map(function(o){return o.produto||o.nome;}).concat((s.novidades||[]).slice(0,1).map(function(o){return o.produto;})) /* Task 6: mensagem da linha (sgAba) não tem ofertas/novidades — antes o registro caía e o envio 1 a 1 não era anotado */,msg:String(msg||'').slice(0,600),situacao:s.situacao||'',variante:s.variante||'',lojaCli:c.loja||'',atendente:s.atendente||'',vh:s.vh||'',vb:s.vb||'',vtxt:String(s.vtxt||'').slice(0,200),atu:agora.toISOString(),pendente:true}; if(s.redator) r.redator=s.redator; if(s.redGrupo) r.redGrupo=s.redGrupo; /* v5.18: IA × fixo */
-  if(extra) Object.keys(extra).forEach(function(k){ if(extra[k]) r[k]=extra[k]; });
+  var r=regMontar(c,tipo,msg,canal,s,extra,agora); /* v5.25: o mesmo registro serve para o envio pela nuvem */
   await dbTx('contatos',function(st){ st.put(r); }); S.contatos.push(r); indexarContatos(); delete c._sug; delete c._sugF; delete c._oh; agendarSync(300);
   histAdd(c,[{id:r.msgid||r.id,em:r.em,de:'l',txt:r.msg,loja:r.envioLoja||c.loja||'',por:r.atendente||r.por||'',tags:SITUACOES[r.situacao]?SITUACOES[r.situacao].nome:(r.campanha||'')}]); return r; }
 /* ---------- HISTÓRICO COMPLETO DO CLIENTE: todas as mensagens (nossas e dele), anotações e compras ----------
@@ -3058,7 +3056,7 @@ function telaUazapi0(){ var c=uazCfg();
       return '<div class="uzloja"><b>Loja '+esc(tituloProd(l))+'</b><div class="sgrid"><label>Endereço do servidor<input data-uzurl="'+l+'" placeholder="ex.: https://reidogado.uazapi.com" value="'+esc(i.url||'')+'"></label>'+
         '<label>Token da instância desta loja<input type="password" data-uztok="'+l+'" value="'+esc(i.token||'')+'" placeholder="token da instância (não o admintoken)"></label></div>'+
         '<div class="filtros"><label class="chk"><input type="checkbox" data-uzativo="'+l+'" '+(i.ativo!==false&&i.token?'checked':'')+'> enviar pelo número da '+esc(tituloProd(l))+' neste computador</label><span class="nota uzinfo" data-uzinfo="'+l+'" style="margin:0"></span></div>'+
-        '<div class="filtros"><span class="nota uzinfo">☁ Leitura na nuvem: <b>'+esc(nvStatusTxt(l))+'</b></span>'+(i.url&&i.token?'<button class="btn sec mini" data-nvloja="'+l+'">'+(nvLigada(l)?'Conferir na Uazapi':'Ligar leitura na nuvem')+'</button>':'')+'<span class="nota uzinfo" data-nvinfo="'+l+'"></span></div></div>'; }).join('')+
+        '<div class="filtros"><span class="nota uzinfo">☁ Leitura na nuvem: <b>'+esc(nvStatusTxt(l))+'</b></span>'+(i.url&&i.token?'<button class="btn sec mini" data-nvloja="'+l+'">'+(nvLigada(l)?'Conferir na Uazapi':'Ligar leitura na nuvem')+'</button>':'')+'<span class="nota uzinfo" data-nvinfo="'+l+'"></span></div>'+nveBotao(l,i)+'</div>'; }).join('')+
     '<div class="sgrid"><label>Máximo de mensagens por lote<input id="uzMax" type="number" min="1" max="200" value="'+esc(c.loteMax||30)+'"></label>'+
     '<label>Intervalo entre mensagens (segundos)<span style="display:flex;gap:6px"><input id="uzMin" type="number" min="5" value="'+esc(c.intMin||20)+'" style="width:50%"><input id="uzMaxI" type="number" min="5" value="'+esc(c.intMax||45)+'" style="width:50%"></span></label></div>'+
     '<div class="filtros"><button class="btn" id="uzSalvar">Salvar e testar</button></div>'+
@@ -3504,7 +3502,7 @@ function filaPausaAte(l){ var v=((S.cfg&&S.cfg.filaPausa)||{})[l]; if(typeof v!=
 function filaPausada(l){ var v=((S.cfg&&S.cfg.filaPausa)||{})[l]; if(!v) return false; if(typeof v==='string'){ var t=Date.parse(v); return isNaN(t)?true:Date.now()<t; } return true; }
 function filaPausaTxt(l){ var t=filaPausaAte(l); return t&&t>Date.now()?'pausada até '+horaCurta(new Date(t).toISOString()):'pausada'; }
 function motorDaLoja(l){ var cs=S.computadores||{}, best=null; Object.keys(cs).forEach(function(k){ var x=cs[k], n=x&&x.numeros&&x.numeros[l]; if(n&&n.cfg&&n.envia&&(!best||x.em>best.em)) best=Object.assign({id:k},x); }); return best; }
-function motorTxt(l){ if(uazInst(l)) return 'este computador envia'; var m=motorDaLoja(l); if(!m) return 'nenhum computador com o WhatsApp da loja abriu a cesta ainda'; var min=Math.round((Date.now()-Date.parse(m.em))/60000); return min<=6?'computador "'+(m.nome||m.id)+'" está aberto e envia':'o computador da loja está fechado (visto há '+(min<120?min+' min':Math.round(min/60)+' h')+') — sai quando ele abrir'; }
+function motorTxt(l){ if(nveOn(l)&&nveLojaViva(l)) return 'envio pela nuvem (Google) ligado — o que já foi conferido sai mesmo com o computador fechado'; if(uazInst(l)) return 'este computador envia'; var m=motorDaLoja(l); if(!m) return 'nenhum computador com o WhatsApp da loja abriu a cesta ainda'; var min=Math.round((Date.now()-Date.parse(m.em))/60000); return min<=6?'computador "'+(m.nome||m.id)+'" está aberto e envia':'o computador da loja está fechado (visto há '+(min<120?min+' min':Math.round(min/60)+' h')+') — sai quando ele abrir'; }
 function travado(l){ return RT.estado[l]==='caiu'; }
 function sgLeve(sg){ var o={}; Object.keys(sg||{}).forEach(function(k){ var v=sg[k]; if(k==='midia'||k==='cesta'||typeof v==='function') return; o[k]=v; }); /* revisão final: a cesta inteira não vai em cada item da fila */ try{ return JSON.parse(JSON.stringify(o)); }catch(e){ return {}; } }
 async function carregarFila(){ if(!syncAtivo()) return; try{ FM.fila=await fb('GET','fila')||{}; var d=hoje(), f={}; for(var i=0;i<LOJAS_ENVIO.length;i++){ f[LOJAS_ENVIO[i]]=await fb('GET','fila_feita/'+LOJAS_ENVIO[i]+'/'+d)||{}; } FM.feita=f; FM.carregadaEm=Date.now(); await filaLimparPresos(); }catch(e){} }
@@ -3719,7 +3717,7 @@ async function filaPegar(l,id){ var path='fila/'+l+'/'+id, u=fbUrl(path), r, et,
   if(et){ try{ var r2=await fetch(u,{method:'PUT',headers:{'if-match':et,'Content-Type':'application/json'},body:JSON.stringify(nv)}); return r2.ok?nv:null; }catch(e){ return null; } }
   try{ await fb('PATCH',path,{st:'enviando',envio:nv.envio}); await new Promise(function(r3){ setTimeout(r3,1200); }); var ch=await fb('GET',path); return ch&&ch.envio&&ch.envio.pc===idAba()?nv:null; }catch(e){ return null; } }
 async function filaConcluir(l,id,it,st,info,res){ var fim=Object.assign({},it,{st:st,fim:new Date().toISOString(),info:info||'',res:res||null}); delete fim.sg;
-  delete fim.canc; try{ await fb('PATCH','fila_feita/'+l+'/'+hoje(),(function(){ var o={}; o[id]=fim; return o; })(),'print=silent'); await fb('DELETE','fila/'+l+'/'+id,undefined,'print=silent'); return true; }catch(e){ return false; } } /* v5.17: devolve se deu certo (revisão I2) */
+  delete fim.canc; if(fim.srv) fim.srv={dia:fim.srv.dia||'',por:fim.srv.por||'',q:fim.srv.q||0}; try{ await fb('PATCH','fila_feita/'+l+'/'+hoje(),(function(){ var o={}; o[id]=fim; return o; })(),'print=silent'); await fb('DELETE','fila/'+l+'/'+id,undefined,'print=silent'); nveTiraIdx(l,id); return true; }catch(e){ return false; } } /* v5.17: devolve se deu certo (revisão I2) */
 async function filaVoltar(l,id,info){ try{ await fb('PATCH','fila/'+l+'/'+id,{st:'aguardando',envio:null,aviso:info||''}); }catch(e){} }
 function filaEsperar(l,sig,q,ids){ var ag=Date.now(), ate=ag+3*60000; (ids||[]).forEach(function(k){ var x=q[k]; if(x&&x.quando){ var tq=Date.parse(x.quando); if(tq>ag&&tq<ate) ate=tq; } }); (FM.espera||(FM.espera={}))[l]={sig:sig,ate:ate}; }
 /* v5.22.5 (Marcelo 17/12): alertas por WhatsApp para o celular do Marcelo, enviados pela própria Cesta (Uazapi da loja), no lugar de e-mail.
@@ -3762,6 +3760,7 @@ async function processarFila(l){ var inst=uazInst(l); if(!inst||FM.rodando[l]||!
       for(var a=0;a<ids.length;a++){ var x=q[ids[a]];
         if(x.st==='enviando'){ if(agoraMs-Date.parse((x.envio&&x.envio.em)||x.criado)>10*60e3) await filaConcluir(l,ids[a],x,'verificar','o envio foi interrompido no meio (computador fechado?) — confira no WhatsApp antes de reenviar'); continue; }
         if(x.quando&&Date.parse(x.quando)>agoraMs) continue;
+        if(nveDeixa(l,x)) continue; /* v5.25: sai pelo Google */
         if(x.sg&&hbNoiteSg(x.sg)){ var qIt=Date.parse(x.quando||'')||0, dIt=new Date(Math.max(qIt,Date.parse(x.criado||'')||0)).toLocaleDateString('sv-SE'); if(dIt<hoje()){ var txH=await filaTravar(l,ids[a],'expirando'); if(txH.v) await filaConcluir(l,ids[a],txH.v,'expirado','hambúrguer era para '+dBR(dIt)+' (não passa para outro dia)'); continue; } } /* v5.22.5: o reagendamento para as 16h renovava a validade todo dia — hambúrguer de 06/12 sairia dias depois */
         if(x.sg&&hbNoiteSg(x.sg)&&new Date(agoraMs).getHours()<HB_NOITE_H){ await filaPatchSe(l,ids[a],{quando:new Date(hbNoiteMs(agoraMs)).toISOString(),aviso:'hambúrguer sai a partir das '+HB_NOITE_H+'h'}); continue; } /* v5.22 (revisão I1): hambúrguer que sobrou de ontem ou veio de computador antigo também espera as 16h */
         if(x.auto&&!PF.ok) continue; /* revisão I2: automático só sai com os perfis (recusas) carregados */
@@ -3773,20 +3772,7 @@ async function processarFila(l){ var inst=uazInst(l); if(!inst||FM.rodando[l]||!
       if(!id){ filaEsperar(l,sigQ,q,ids); if(limAt!==false){ FM.aviso=FM.aviso||{}; FM.aviso[l]=limAt===null?'não consegui conferir o limite do dia — a fila espera':'limite de '+tetoDia(l)+' mensagens hoje atingido — o resto espera'; } break; }
       var st0; try{ st0=await uazStatus(inst); }catch(e){ st0={ok:false,status:e.message}; } if(!st0.ok){ RT.estado[l]='caiu'; try{ vigiarConexao((function(){ var o={}; o[l]={cfg:true,envia:true,ok:false,status:st0.status,motivo:st0.motivo,logado:st0.logado}; return o; })()); }catch(e){} break; }
       var it=await filaPegar(l,id); if(!it) continue;
-      if(!S.model){ await filaVoltar(l,id,'base recarregando'); break; } var c=S.model.clientes[it.chave];
-      if(!c){ await filaConcluir(l,id,it,'pulado','cliente não está na base deste computador'); continue; }
-      if(it.diaSo&&it.diaSo!==hoje()){ await filaConcluir(l,id,it,'pulado','mensagem do dia ("hoje"/dia da semana) era para '+dBR(it.diaSo)); continue; } if(!it.kit){ var dcF=msgDiasCitados(it.msg), wF=new Date().getDay(); if(dcF.some(function(w){ return w!==wF; })){ await filaConcluir(l,id,it,'pulado','a mensagem fala de '+DSEM[dcF.filter(function(w){ return w!==wF; })[0]]+' e sairia '+DSEM[wF]); continue; } } /* v5.22.5: dia da semana errado nunca sai */ /* 06/12: "Sexta pede hambúrguer" não sai no sábado */
-      var sg0=it.sg||{}, sg=Object.assign({},sugestoes(c),sg0); ['ofertas','novidades','produtos','itens'].forEach(function(k){ sg[k]=Array.isArray(sg0[k])?sg0[k]:[]; }); if(it.kit){ var fk=kitImg(it.kit); if(!fk) fk=await kitImgNuvem(it.kit); if(!fk){ await filaConcluir(l,id,it,'falhou','o kit está sem foto (nem neste computador nem na nuvem) — abra o kit e salve a foto de novo'); continue; } sg.midia={type:'image',file:fk}; }
-      it.msg=textoFinal(String(it.msg||'').replace(/^(Bom dia|Boa tarde|Boa noite)\b/i,saudacao()),sg); if(it.quando){ var cpQ=String(sg.campanha||'').indexOf('camp:')===0&&CAMPS[String(sg.campanha).slice(5)]; if(cpQ&&promoBloq(c,cpQ)){ await filaConcluir(l,id,it,'pulado','comprou o produto da promoção hoje ou ontem'); continue; } }
-      var psF=podeSair(c,sg,it.ctx||ctxDeSg(sg),{envio:true,msg:it.msg,pausaOk:!!it.pausaOk}); /* v5.10b: pausa confirmada no 1 a 1 vale também pela fila */ /* v5.10: porta única (SAIR, pausa, travas, oferta, revisor, janela) */
-      if(!psF.ok&&psF.tipo==='janela'){ await filaVoltar(l,id,psF.motivo); break; }
-      if(!psF.ok&&psF.tipo==='linha'&&/de quarta a domingo/.test(psF.motivo)){ var nqC=new Date(linhaProxDia('churrasco',Date.now())).toISOString(); try{ await fb('PATCH','fila/'+l+'/'+id,{st:'aguardando',envio:null,quando:nqC,aviso:psF.motivo+' — espera até '+quandoBR(nqC)}); }catch(e){} continue; } /* revisão M3: churrasco que sobrou na fila (domingo 19h) espera até quarta, não é pulado */
-      if(!psF.ok&&psF.tipo==='porteiro'&&psF.grave) ptAlertaSaida(l,it.nome,psF.motivo.replace(/^Porteiro: /,''));
-      if(!psF.ok){ await filaConcluir(l,id,it,'pulado',psF.tipo==='sair'?'cliente pediu SAIR':psF.tipo==='pausa'?'cliente em pausa (decisão da loja)':psF.tipo==='revisor'?'revisor: '+psF.rv.join('; '):psF.tipo==='espera'?'já recebeu mensagem na janela de 7 dias':psF.tipo==='campanha'?'já recebeu esta campanha':psF.motivo.charAt(0).toLowerCase()+psF.motivo.slice(1)); continue; }
-      if(sg.semTrava&&sg.campanha){ var jaCp=jaRecebeuCampanha(c,sg.campanha,sg.campanhaDias||1); if(!jaCp){ var ffC=null, cacheF=(FM.ffCache=FM.ffCache||{})[l]; if(cacheF&&cacheF.dia===hoje()&&Date.now()-cacheF.em<60e3) ffC=cacheF.v; else { try{ ffC=await fb('GET','fila_feita/'+l+'/'+hoje()); FM.ffCache[l]={dia:hoje(),em:Date.now(),v:ffC}; }catch(e){ ffC=null; } } jaCp=!!ffC&&Object.keys(ffC).some(function(k){ var f=ffC[k]; return (k!==id||/^[DP]_/.test(id))&&f&&f.chave===it.chave&&/^(enviado|verificar|enviando)$/.test(f.st||'')&&((f.extra&&f.extra.campanha)||'')===sg.campanha; }); }
-        if(jaCp){ await filaConcluir(l,id,it,'pulado','já recebeu esta campanha'); continue; } } /* v5.9: campanha sem trava (desculpas, promoção) nunca vai duas vezes */
-      var cc5=filaClienteCerto(c,it); if(cc5){ await filaConcluir(l,id,it,'pulado',cc5); continue; } /* v5.22.5 (Marcelo 17/12): 100% no cliente certo */
-      var rm=sg.semTrava?null:await checarRemoto(c); if(rm&&dias(rm.em.slice(0,10),hoje())<regras().diasCliente){ await filaConcluir(l,id,it,'pulado','outro computador acabou de enviar'); continue; }
+      var fcR=await filaConferir(l,id,it); if(fcR.a==='c') continue; if(fcR.a==='b') break; var c=fcR.c, sg=fcR.sg; it=fcR.it; /* v5.25: conferências da saída numa função só (também usada pelo envio pela nuvem) */
       try{ var rs=sg.midia?await uazEnviarMidia(inst,it.numero,sg.midia,it.msg):await uazEnviar(inst,it.numero,it.msg);
         await registrarContato(c,it.tipo,it.msg,null,sg,Object.assign({},it.extra||{},{envioLoja:l,chatid:rs.chatid,msgid:rs.msgid,fila:id,preparadoPor:it.por||''}));
         await filaConcluir(l,id,it,'enviado','',{msgid:rs.msgid||'',chatid:rs.chatid||''}); feitos++; if(!semTetoIt(it)) await contarEnvio(l); }
@@ -3801,11 +3787,11 @@ async function processarFila(l){ var inst=uazInst(l); if(!inst||FM.rodando[l]||!
 async function filaAcao(acao,l,id){ var path='fila/'+l+'/'+id;
   if(acao==='cancelar'){ if(!podeLoja(l)){ toast(semPermMsg(),'erro'); return; } var rc1=await filaCancelarUm(l,id,'cancelado na cesta'); if(rc1==='saiu') toast('Essa mensagem já saiu ou está saindo.','erro'); else if(rc1==='erro') toast('Não deu para cancelar (sem conexão?). Tente de novo.','erro'); }
   else if(acao==='concluir'){ if(!podeLoja(l)){ toast(semPermMsg(),'erro'); return; } var x9=null; try{ x9=await fb('GET','fila/'+l+'/'+id); }catch(e){} if(x9&&(x9.st==='cancelando'||x9.st==='expirando')){ if(!(await filaConcluir(l,id,x9,x9.st==='expirando'?'expirado':'cancelado','cancelamento concluído na cesta'))) toast('Não deu (sem conexão?). Tente de novo.','erro'); } } /* v5.17: o mesmo caminho seguro (ETag) do cancelar vários */
-  else if(acao==='reenviar'||acao==='jafoi'){ var f=(FM.feita[l]||{})[id]; if(!f) return; if(acao==='reenviar'){ var o={}; o[id]=Object.assign({},f,{st:'aguardando',criado:new Date().toISOString(),fim:null,info:'',res:null}); await fb('PATCH','fila/'+l,o); }
+  else if(acao==='reenviar'||acao==='jafoi'){ var f=(FM.feita[l]||{})[id]; if(!f) return; if(acao==='reenviar'){ var o={}; o[id]=Object.assign({},f,{st:'aguardando',criado:new Date().toISOString(),fim:null,info:'',res:null,srv:null,envio:null}); await fb('PATCH','fila/'+l,o); }
     var p={}; p[id]=Object.assign({},f,{st:acao==='jafoi'?'enviado':'reenviado',info:acao==='jafoi'?'marcado como enviado na cesta':'voltou para a fila'}); await fb('PATCH','fila_feita/'+l+'/'+hoje(),p); }
   else if(acao==='pausar'||acao==='retomar'){ var P=Object.assign({},S.cfg.filaPausa||{}); if(acao==='pausar') P[l]=true; else delete P[l]; S.cfg.filaPausa=P; await salvarCfg('filaPausa',P); }
   await avisarMudanca({t:'fila',loja:l}); if(acao!=='pausar'&&uazInst(l)) processarFila(l); await carregarFila(); render(); }
-var ST_FILA={expirando:'Expirando',cancelando:'Cancelando',aguardando:'Aguardando',enviando:'Enviando',enviado:'Enviada',pulado:'Pulada',falhou:'Falhou',verificar:'Conferir',cancelado:'Cancelada',expirado:'Expirada',reenviado:'Voltou para a fila'};
+var ST_FILA={aprovando:'Conferindo',expirando:'Expirando',cancelando:'Cancelando',aguardando:'Aguardando',enviando:'Enviando',enviado:'Enviada',pulado:'Pulada',falhou:'Falhou',verificar:'Conferir',cancelado:'Cancelada',expirado:'Expirada',reenviado:'Voltou para a fila'};
 /* ---------- ENVIO AUTOMÁTICO DIÁRIO (decisão do Marcelo, 29/11/2026): só a linha Dia a dia, terça a sábado, por loja ----------
    config/autoEnvio = {lojas:{CORONEL:bool,CORREAS:bool,BINGEN:bool}, inicio:'AAAA-MM-DD', fim:'AAAA-MM-DD', linha:'dia', monta:9, sai:10}.
    Fica num nó próprio (e não em regrasContato) para um computador antigo que salve as Regras não apagar nem religar o automático. Sem nó = desligado.
@@ -4975,7 +4961,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.24.15', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.25.0', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -5097,6 +5083,7 @@ function pnAlarmesAuto(l,h){ var out=[], ff=(typeof PMC!=='undefined'&&PMC.ff&&P
       else if(!v&&ag.getHours()>=11&&ag.getHours()<19) out.push('📭 Envio automático de hoje ainda não montou (o computador que envia pela loja precisa estar aberto, com login e WhatsApp ligados)');
       else if(v&&v.st==='pronto'&&mx&&(v.nDia!=null?v.nDia:(v.n||0))<mx*0.6) out.push('📭 Envio automático montou só '+num(v.nDia!=null?v.nDia:(v.n||0))+' de '+num(mx)+(v.nDia!=null&&v.nHb?' no dia a dia (+'+num(v.nHb)+' de hambúrguer às 16h)':'')+(v.foraTeto?' — o limite do dia já tinha sido usado por outros envios':' — só '+num(v.candDia!=null?v.candDia:(v.cand||0))+' clientes com motivo e no dia certo hoje'));
       else if(v&&v.st==='fora') out.push('📭 Envio automático de hoje não saiu ('+(v.motivo||'fora do horário')+')'); } }catch(e){}
+  try{ if(h===hoje()){ var nvA=nveAlarme(l); if(nvA) out.push(nvA); } }catch(e){} /* v5.25 */
   return out; }
 /* v5.22.5: resumo da conferência automática (script do Google, 18h45) — hoje, e de ontem até as 12h; lido no máx. 1×/10 min */
 var CONF={em:0,v:{}}; function confAtencao(){ if(Date.now()-CONF.em>10*60e3&&syncAtivo()){ CONF.em=Date.now(); var dH=hoje(), dO=addDias(dH,-1); Promise.all([fb('GET','conferencia/'+dH).catch(function(){ return null; }),fb('GET','conferencia/'+dO).catch(function(){ return null; })]).then(function(r){ CONF.v={}; CONF.v[dH]=r[0]; CONF.v[dO]=r[1]; if(S.aba==='painel'&&(r[0]||r[1])) try{ render(); }catch(e){} }); }
@@ -8296,6 +8283,7 @@ function bind(){
     if((b=t.closest('th[data-pord]'))){ var c2=b.dataset.pord; S.prodOrdem=S.prodOrdem.campo===c2?{campo:c2,dir:-S.prodOrdem.dir}:{campo:c2,dir:(c2==='produto'||c2==='linha')?1:-1}; render(); return; }
     if((b=t.closest('[data-del]'))){ if(confirm('Excluir este relatório da base?')){ var id=b.dataset.del; await dbTx('imports',function(s){s.delete(id);}); exclusaoPendente(id); agendarSync(); await recarregar(); render(); toast('Relatório excluído.','ok'); } return; }
     if(t.closest('#drop')){ $('#fpdf').click(); return; }
+    if((b=t.closest('[data-nveloja]'))){ b.disabled=true; try{ await nveLigar(b.dataset.nveloja); }finally{ b.disabled=false; } return; }
     if((b=t.closest('[data-nvloja]'))){ b.disabled=true; try{ await ligarNuvem(b.dataset.nvloja); }finally{ b.disabled=false; } return; }
     var id=t.id;
     if(id==='mais'){ S.limite+=300; render(); }
@@ -9022,6 +9010,129 @@ function agnPainelBloco(){ try{ var a=agnCfg().aprend; if(!a||!a.nNovo) return '
 function agnAlertaInst(){ var i=uazInst('CORONEL'); if(i&&!travado('CORONEL')) return i; var r=null; ['CORREAS','BINGEN'].some(function(l){ var j=uazInst(l); if(j&&!travado(l)){ r=Object.assign({},j,{agnReserva:true}); return true; } return false; }); return r; }
 if(window.AMB_TESTE) window.__ag={agObj:agObj,agUn:agUn,fem:fem,AG:AGN,agLigado:agLigado,agPreco:agPreco,agAbordagem:agAbordagem,agFicha:agFicha,agFecho:agFecho,agMarcas:agMarcas,agResolver:agResolver,rdBrief:rdBrief,rdMontar:rdMontar,rdGerar:rdGerar,rdAplicar:rdAplicar,rdProdutos:rdProdutos,RD:RD,sgReconq:sgReconq,rdChave:rdChave,agAbId:agAbId,agBriefDe:agBriefDe,rdComparacao:rdComparacao,agReprovado:agReprovado,rdLerForm:rdLerForm,agExtra:agExtra,agSempreOk:agSempreOk,agSaud:agSaud,agPrecoObrig:agPrecoObrig,agLembreiOk:agLembreiOk,agSecund:agSecund,agTroca:agTroca,agPrincPrimeiro:agPrincPrimeiro,cestaDaLinha:cestaDaLinha,nomeNatural:nomeNatural,linhaMsgDe:linhaMsgDe,outraLinhaMsg:outraLinhaMsg,agnAbDe:agnAbDe,agnAprender:agnAprender,agnAprenderGravar:agnAprenderGravar,agnPainelBloco:agnPainelBloco,agAbId:agAbId,agPesos:agPesos,agnAlertaInst:agnAlertaInst,agUso:agUso,agPos:agPos,agPosLote:agPosLote,agParecida:agParecida,agIgualNoLote:agIgualNoLote,agTent:agTent,agSemEntrada:agSemEntrada,agMoldeLinha:agMoldeLinha};
 /* <<< PORTEIRO */
+/* >>> ENVIO-NUVEM (bloco) */
+/* ---------- v5.25.0 (Marcelo 21/12/2026): ENVIO PELA NUVEM — a fila sai pelo script do Google, sem depender do computador da loja ----------
+   Dois andares, uma regra só:
+   1. Um computador da Cesta (o da loja ou o do administrador) confere cada mensagem da fila de HOJE com as mesmas regras da saída
+      (filaConferir = o mesmo trecho do processarFila: porta única, revisor, porteiro, dia, cliente certo, campanha) e a marca como
+      aprovada para hoje: fila/{L}/{id}.srv = {dia, q (hora mínima), reg (registro pronto), K, nks, ch, rk, …} + índice fila_srv/{L}/{id}.
+      Assim que o lote entra na fila ele é aprovado: o computador pode fechar depois.
+   2. O script do Google (gatilho a cada minuto, seg a sáb 9h–19h) manda 1 mensagem por loja por minuto, só das aprovadas para hoje,
+      e refaz na hora as travas que podem mudar durante o dia: fila pausada, limite de 150, SAIR, pausa, reclamação aberta,
+      outro envio para o mesmo cliente, WhatsApp desconectado. Grava como o computador gravaria (fila_feita, contatos, contatos_ult,
+      hist, fila_cont, eventos).
+   Ligado por loja em Ajustes → WhatsApp ("Ligar envio pela nuvem"): o token da Uazapi da loja fica só nas Propriedades do script.
+   Com o envio pela nuvem ligado e vivo para a loja, o computador não manda as aprovadas (deixa para o Google); se o Google parar
+   (sem sinal há 6 min), o computador volta a mandar sozinho. Kit (foto) e mensagem de outro dia continuam saindo pelo computador. */
+var NVE={cfg:{},bat:null,lido:0,lendo:false,sig:{},rodando:false,VIVO_MS:6*60e3,ERRO_MS:10*60e3};
+async function nveLer(forcar){ if(!syncAtivo()||NVE.lendo) return; if(!forcar&&Date.now()-NVE.lido<120e3) return; NVE.lendo=true;
+  try{ var v=await fb('GET','envio_nuvem')||{}; NVE.cfg=v.cfg||{}; NVE.bat=v.bat||null; NVE.lido=Date.now(); }catch(e){} finally{ NVE.lendo=false; } }
+function nveOn(l){ var c=(NVE.cfg||{})[l]; return !!(c&&c.on); }
+function nveBatLoja(l){ var b=NVE.bat&&NVE.bat.l&&NVE.bat.l[l]; return b&&b.em?b:null; }
+function nveLojaViva(l){ var b=nveBatLoja(l), ag=Date.now(); if(!b||ag-Date.parse(b.em)>=NVE.VIVO_MS) return false; if(/^(ok|limite|pausada)$/.test(b.st||'')) return true; return !!(b.ult&&ag-Date.parse(b.ult)<NVE.VIVO_MS); } /* revisão I7: Google com erro/sem internet/devagar e sem envio recente = o computador volta a mandar */
+/* aprovação completa (revisão G3: item que voltou pelo "Reenviar" traz só um resumo e precisa ser conferido de novo) */
+function nveSrvOk(s){ return !!(s&&s.v===1&&s.reg&&s.reg.nome&&s.msg&&Array.isArray(s.nks)&&Array.isArray(s.ch)&&s.ch.length); }
+function nveAprovadoHoje(x){ return !!(x&&x.srv&&x.srv.dia===hoje()&&nveSrvOk(x.srv)&&(!S.model||!x.srv.ref||x.srv.ref===S.model.refData)); }
+/* o computador deixa para o Google a mensagem aprovada para hoje (se o Google estiver vivo para a loja) */
+function nveDeixa(l,x){ return nveOn(l)&&nveLojaViva(l)&&nveAprovadoHoje(x); }
+function nveTiraIdx(l,id){ if(!syncAtivo()) return; fb('DELETE','fila_srv/'+l+'/'+id,undefined,'print=silent').catch(function(){}); }
+/* hora mínima de saída de um item da fila, ou null se ele não pode ser aprovado agora (fica para o caminho de sempre) */
+function nveQuando(x,ag){ if(!x||x.kit||(x.sg&&x.sg.midia)) return null; if(x.auto&&!PF.ok) return null;
+  var qm=x.quando?Date.parse(x.quando):0; if(isNaN(qm)) return null; if(qm>ag&&new Date(qm).toLocaleDateString('sv-SE')!==hoje()) return null; /* agendada para outro dia */
+  if(ag-proxAbertura(Date.parse(x.quando||x.criado))>FM.VALIDADE_H*3600e3) return null; /* vencida: o computador expira pelo caminho de sempre */
+  var ln=x.sg&&(x.sg.linha||x.sg.lnOf); if(ln&&(!LINHAS_MSG[ln]||!linhaLiberada(ln).ok)) return null;
+  if(x.sg&&hbNoiteSg(x.sg)){ var dIt=new Date(Math.max(qm||0,Date.parse(x.criado||'')||0)).toLocaleDateString('sv-SE'); if(dIt<hoje()) return null; qm=Math.max(qm||0,hbNoiteMs(ag)); } /* hambúrguer de vontade: a partir das 16h de hoje */
+  return qm||0; }
+async function nvePegar(l,id){ var u=fbUrl('fila/'+l+'/'+id), r, et, v;
+  try{ r=await fetch(u,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'}); et=r.headers.get('ETag'); v=await r.json(); }catch(e){ return null; }
+  if(!v||v.st!=='aguardando'||!et) return null; var nv=Object.assign({},v,{st:'aprovando',envio:{pc:idAba(),em:new Date().toISOString()}});
+  try{ var r2=await fetch(u,{method:'PUT',headers:{'if-match':et,'Content-Type':'application/json'},body:JSON.stringify(nv)}); return r2.ok?nv:null; }catch(e){ return null; } }
+/* registro de envio pronto (o mesmo do registrarContato): o script só põe id, hora, texto final e msgid */
+function nveReg(c,it,sg,l,id){ var r=regMontar(c,it.tipo,'',null,sg,Object.assign({},it.extra||{},{envioLoja:l,fila:id,preparadoPor:it.por||''}),new Date());
+  ['id','em','dia','atu','pendente','msg'].forEach(function(k){ delete r[k]; }); return r; }
+function nveSrv(l,id,it,c,sg,q){ var reg=nveReg(c,it,sg,l,id);
+  return {v:1,dia:hoje(),em:new Date().toISOString(),por:(S.sync&&S.sync.computador)||'',pc:idAba(),q:q||0,msg:String(it.msg||''),reg:reg,
+    K:histK(c),nks:(c.nomeKeysArr||[]).slice(0,8),ch:chavesContato(c).slice(0,10),rk:reclKs(c).slice(0,4),
+    hl:reg.envioLoja||c.loja||'',hp:reg.atendente||reg.por||'',ht:SITUACOES[reg.situacao]?SITUACOES[reg.situacao].nome:(reg.campanha||''),
+    teto:!semTetoIt(it),tt:tetoDia(l),trava:!sg.semTrava,pz:!!it.pausaOk,dc:regras().diasCliente,num:String(it.numero||''),sp:soPromo(c),ref:(S.model&&S.model.refData)||''}; }
+/* devolve para "aguardando" só se o item ainda for nosso (revisão G2: cancelar no meio da conferência vence; item apagado não renasce) */
+async function nveVoltarSe(l,id){ var u=fbUrl('fila/'+l+'/'+id), r, et, v; try{ r=await fetch(u,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'}); et=r.headers.get('ETag'); v=await r.json(); }catch(e){ return false; }
+  if(!v||v.st!=='aprovando'||!v.envio||v.envio.pc!==idAba()||!et) return false; var nv=Object.assign({},v,{st:'aguardando',aviso:''}); delete nv.envio;
+  try{ var r2=await fetch(u,{method:'PUT',headers:{'if-match':et,'Content-Type':'application/json'},body:JSON.stringify(nv)}); return r2.ok; }catch(e){ return false; } }
+/* grava a aprovação só se o item ainda for nosso (ETag): cancelar no meio da conferência vence */
+async function nveGravar(l,id,it,srv){ var u=fbUrl('fila/'+l+'/'+id), r, et, v;
+  try{ r=await fetch(u,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'}); et=r.headers.get('ETag'); v=await r.json(); }catch(e){ return false; }
+  if(!v||v.st!=='aprovando'||!v.envio||v.envio.pc!==idAba()||!et) return false; var nv=Object.assign({},it,{st:'aguardando',envio:null,aviso:'',srv:srv}); delete nv.envio;
+  try{ var r2=await fetch(u,{method:'PUT',headers:{'if-match':et,'Content-Type':'application/json'},body:JSON.stringify(nv)}); if(!r2.ok) return false; }catch(e){ return false; }
+  try{ await fb('PUT','fila_srv/'+l+'/'+id,{q:srv.q||0,d:srv.dia,t:srv.teto?1:0}); }catch(e){} return true; }
+/* item preso em "aprovando" (computador fechou no meio): volta com ETag, sem desfazer cancelamento */
+async function filaPatchAprovando(l,id){ var u=fbUrl('fila/'+l+'/'+id), r, et, v; try{ r=await fetch(u,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'}); et=r.headers.get('ETag'); v=await r.json(); }catch(e){ return; }
+  if(!v||v.st!=='aprovando'||!et) return; var nv=Object.assign({},v,{st:'aguardando',aviso:''}); delete nv.envio; try{ await fetch(u,{method:'PUT',headers:{'if-match':et,'Content-Type':'application/json'},body:JSON.stringify(nv)}); }catch(e){} }
+async function nveAprovarLoja(l){ if(FM.rodando[l]) return 0; var ag=Date.now(), sh, ix;
+  try{ sh=await fb('GET','fila/'+l,undefined,'shallow=true')||{}; }catch(e){ return 0; } var sig=Object.keys(sh).sort().join(','), s0=NVE.sig[l];
+  if(s0&&s0.sig===sig&&s0.dia===hoje()&&(!s0.resto||ag-s0.em<30*60e3)) return 0; if(!sig){ NVE.sig[l]={sig:sig,em:ag,dia:hoje(),resto:0}; return 0; } /* economia de banda: a fila inteira só é lida quando muda (ou a cada 30 min se ficou algo para conferir mais tarde) */
+  FM.rodando[l]=true; var n=0, parou=false, resto=0;
+  try{ var q=await fb('GET','fila/'+l)||{}; try{ ix=await fb('GET','fila_srv/'+l,undefined,'shallow=true')||{}; }catch(e){ ix=null; } var ids=Object.keys(q).sort();
+    for(var a=0;a<ids.length;a++){ var id=ids[a], x=q[id]; if(!x) continue;
+      if(x.st==='aprovando'){ if(Date.now()-Date.parse((x.envio&&x.envio.em)||x.criado||0)>3*60e3) await filaPatchAprovando(l,id); continue; } /* computador fechou no meio da conferência */
+      if(x.st!=='aguardando') continue;
+      if(nveAprovadoHoje(x)){ if(ix&&!ix[id]) try{ await fb('PUT','fila_srv/'+l+'/'+id,{q:x.srv.q||0,d:x.srv.dia,t:x.srv.teto?1:0}); }catch(e){} continue; }
+      if(foraDoHorario()){ parou=true; break; }
+      var qd=nveQuando(x,Date.now()); if(qd===null){ resto++; continue; }
+      var it=await nvePegar(l,id); if(!it){ resto++; continue; } var fc;
+      try{ fc=await filaConferir(l,id,it); }catch(e){ await nveVoltarSe(l,id); continue; }
+      if(fc.a==='b'){ parou=true; break; } if(fc.a!=='ok') continue;
+      if(await nveGravar(l,id,fc.it,nveSrv(l,id,fc.it,fc.c,fc.sg,qd))) n++; else await nveVoltarSe(l,id); }
+    if(n) await avisarMudanca({t:'fila',loja:l}); }
+  finally{ FM.rodando[l]=false; }
+  if(!parou){ try{ sh=await fb('GET','fila/'+l,undefined,'shallow=true')||{}; NVE.sig[l]={sig:Object.keys(sh).sort().join(','),em:Date.now(),dia:hoje(),resto:resto}; }catch(e){} } return n; }
+async function nveAprovar(){ if(NVE.rodando||!syncAtivo()||!S.model||foraDoHorario()) return 0; await nveLer();
+  var ls=LOJAS_ENVIO.filter(function(l){ return nveOn(l)&&podeLoja(l)&&(uazInst(l)||!restrito()); }); if(!ls.length) return 0; var n=0; NVE.rodando=true;
+  try{ for(var i=0;i<ls.length;i++) n+=await nveAprovarLoja(ls[i]); } finally{ NVE.rodando=false; } return n; }
+function nveStatusTxt(l){ if(!nveOn(l)) return 'desligado (sai pelo computador da loja)'; var b=nveBatLoja(l);
+  if(!b) return 'ligado · o Google ainda não deu sinal'; var min=Math.round((Date.now()-Date.parse(b.em))/60000);
+  var st=b.st==='caiu'?' · WhatsApp da loja desconectado':b.st==='token'||b.st==='sem token'?' · token da Uazapi recusado (ligue de novo)':'';
+  return 'ligado · último sinal do Google há '+(min<1?'menos de 1 min':min<120?min+' min':Math.round(min/60)+' h')+(b.hoje?' · '+num(b.hoje)+' enviadas hoje pelo Google':'')+st; }
+function nveAlarme(l){ if(!nveOn(l)||foraDoHorario()) return ''; var b=nveBatLoja(l), min=b?Math.round((Date.now()-Date.parse(b.em))/60000):null;
+  if(!b||Date.now()-Date.parse(b.em)>NVE.ERRO_MS) return '☁ Envio pela nuvem sem sinal do Google'+(min!=null?' há '+min+' min':'')+' — enquanto isso, só sai o que o computador da loja (aberto) mandar';
+  if(b.st==='caiu') return '☁ Envio pela nuvem parado: o WhatsApp da loja está desconectado (reconecte com o QR code)';
+  if(!nveLojaViva(l)&&!/^(token|sem token|caiu)$/.test(b.st||'')) return '☁ Envio pela nuvem com problema ('+(b.erro||b.st||'?')+') — o computador da loja (aberto) manda no lugar';
+  if(b.st==='token'||b.st==='sem token') return '☁ Envio pela nuvem parado: a Uazapi recusou o token da loja — em Ajustes → WhatsApp, desligue e ligue de novo o envio pela nuvem';
+  return ''; }
+async function nveLigar(l){ if(!podeLoja(l)){ toast(semPermMsg(),'erro'); return; } await nveLer(true); var on=nveOn(l), inst=(uazCfg().inst||{})[l];
+  if(!on&&!(inst&&inst.url&&inst.token)){ toast('Configure primeiro a Uazapi da loja '+tituloProd(l)+' (endereço e token).','erro'); return; }
+  if(!confirm(on?'Desligar o envio pela nuvem da loja '+tituloProd(l)+'?\n\nA fila volta a sair só com o computador da loja aberto.':'Ligar o envio pela nuvem da loja '+tituloProd(l)+'?\n\nO script do Google passa a mandar as mensagens da fila (seg a sáb, 9h às 19h, 1 por minuto), mesmo com o computador da loja fechado. O token da Uazapi da loja fica guardado só no script do Google.')) return;
+  var j; try{ j=await rdChamar({acao:'envioNuvem',token:AU.tok||'',teste:!!window.AMB_TESTE,loja:l,ligar:!on,url:on?'':uazBase(inst),tokUaz:on?'':inst.token}); }catch(e){ j={erro:e.message||'sem resposta do script'}; }
+  if(!j||!j.ok){ var er=(j&&j.erro)||'?'; toast(er==='login'?'O script não aceitou o seu login — entre de novo na Cesta.':/acao|desconhec|inválida/i.test(er)?'O script do Google publicado ainda é o antigo (sem o envio pela nuvem).':'Não deu: '+er,'erro'); return; }
+  await nveLer(true); toast(on?'Envio pela nuvem desligado para '+tituloProd(l)+'.':'Envio pela nuvem ligado para '+tituloProd(l)+'. As mensagens de hoje são conferidas por este computador e saem pelo Google.','ok'); NVE.sig={}; try{ render(); }catch(e){} if(!on) nveAprovar().catch(function(){}); }
+function nveBotao(l,i){ return '<div class="filtros"><span class="nota uzinfo">☁ Envio pela nuvem: <b>'+esc(nveStatusTxt(l))+'</b></span>'+((i&&i.url&&i.token)||nveOn(l)?'<button class="btn sec mini" data-nveloja="'+l+'">'+(nveOn(l)?'Desligar envio pela nuvem':'Ligar envio pela nuvem')+'</button>':'')+'</div>'; }
+(function nveVez(ms){ setTimeout(function(){ nveAprovar().catch(function(){}).then(function(){ nveVez(90e3); }); },ms); })(25e3);
+setTimeout(function(){ nveLer(true).catch(function(){}); },15e3);
+if(window.AMB_TESTE) window.__nve={NVE:NVE,FM:FM,S:S,nveAprovar:nveAprovar,nveAprovarLoja:nveAprovarLoja,nveLer:nveLer,nveQuando:nveQuando,nveDeixa:nveDeixa,nveStatusTxt:nveStatusTxt,nveAlarme:nveAlarme,nveLigar:nveLigar,processarFila:processarFila,filaConferir:filaConferir,regMontar:regMontar,registrarContato:registrarContato,loteUazapi:loteUazapi,sugestoes:sugestoes,podeSair:podeSair,motorTxt:motorTxt,pnAlarmesAuto:pnAlarmesAuto,uazInst:uazInst,render:render,nveVoltarSe:nveVoltarSe,nveSrvOk:nveSrvOk,nveAprovadoHoje:nveAprovadoHoje};
+/* gerado pelo dev/nuvem/aplicar.py a partir do processarFila (não editar à mão) */
+async function filaConferir(l,id,it){
+      if(!S.model){ await filaVoltar(l,id,'base recarregando'); return {a:'b'}; } var c=S.model.clientes[it.chave];
+      if(!c){ await filaConcluir(l,id,it,'pulado','cliente não está na base deste computador'); return {a:'c'}; }
+      if(it.diaSo&&it.diaSo!==hoje()){ await filaConcluir(l,id,it,'pulado','mensagem do dia ("hoje"/dia da semana) era para '+dBR(it.diaSo)); return {a:'c'}; } if(!it.kit){ var dcF=msgDiasCitados(it.msg), wF=new Date().getDay(); if(dcF.some(function(w){ return w!==wF; })){ await filaConcluir(l,id,it,'pulado','a mensagem fala de '+DSEM[dcF.filter(function(w){ return w!==wF; })[0]]+' e sairia '+DSEM[wF]); return {a:'c'}; } } /* v5.22.5: dia da semana errado nunca sai */ /* 06/12: "Sexta pede hambúrguer" não sai no sábado */
+      var sg0=it.sg||{}, sg=Object.assign({},sugestoes(c),sg0); ['ofertas','novidades','produtos','itens'].forEach(function(k){ sg[k]=Array.isArray(sg0[k])?sg0[k]:[]; }); if(it.kit){ var fk=kitImg(it.kit); if(!fk) fk=await kitImgNuvem(it.kit); if(!fk){ await filaConcluir(l,id,it,'falhou','o kit está sem foto (nem neste computador nem na nuvem) — abra o kit e salve a foto de novo'); return {a:'c'}; } sg.midia={type:'image',file:fk}; }
+      it.msg=textoFinal(String(it.msg||'').replace(/^(Bom dia|Boa tarde|Boa noite)\b/i,saudacao()),sg); if(it.quando){ var cpQ=String(sg.campanha||'').indexOf('camp:')===0&&CAMPS[String(sg.campanha).slice(5)]; if(cpQ&&promoBloq(c,cpQ)){ await filaConcluir(l,id,it,'pulado','comprou o produto da promoção hoje ou ontem'); return {a:'c'}; } }
+      var psF=podeSair(c,sg,it.ctx||ctxDeSg(sg),{envio:true,msg:it.msg,pausaOk:!!it.pausaOk}); /* v5.10b: pausa confirmada no 1 a 1 vale também pela fila */ /* v5.10: porta única (SAIR, pausa, travas, oferta, revisor, janela) */
+      if(!psF.ok&&psF.tipo==='janela'){ await filaVoltar(l,id,psF.motivo); return {a:'b'}; }
+      if(!psF.ok&&psF.tipo==='linha'&&/de quarta a domingo/.test(psF.motivo)){ var nqC=new Date(linhaProxDia('churrasco',Date.now())).toISOString(); try{ await fb('PATCH','fila/'+l+'/'+id,{st:'aguardando',envio:null,quando:nqC,aviso:psF.motivo+' — espera até '+quandoBR(nqC)}); }catch(e){} return {a:'c'}; } /* revisão M3: churrasco que sobrou na fila (domingo 19h) espera até quarta, não é pulado */
+      if(!psF.ok&&psF.tipo==='porteiro'&&psF.grave) ptAlertaSaida(l,it.nome,psF.motivo.replace(/^Porteiro: /,''));
+      if(!psF.ok){ await filaConcluir(l,id,it,'pulado',psF.tipo==='sair'?'cliente pediu SAIR':psF.tipo==='pausa'?'cliente em pausa (decisão da loja)':psF.tipo==='revisor'?'revisor: '+psF.rv.join('; '):psF.tipo==='espera'?'já recebeu mensagem na janela de 7 dias':psF.tipo==='campanha'?'já recebeu esta campanha':psF.motivo.charAt(0).toLowerCase()+psF.motivo.slice(1)); return {a:'c'}; }
+      if(sg.semTrava&&sg.campanha){ var jaCp=jaRecebeuCampanha(c,sg.campanha,sg.campanhaDias||1); if(!jaCp){ var ffC=null, cacheF=(FM.ffCache=FM.ffCache||{})[l]; if(cacheF&&cacheF.dia===hoje()&&Date.now()-cacheF.em<60e3) ffC=cacheF.v; else { try{ ffC=await fb('GET','fila_feita/'+l+'/'+hoje()); FM.ffCache[l]={dia:hoje(),em:Date.now(),v:ffC}; }catch(e){ ffC=null; } } jaCp=!!ffC&&Object.keys(ffC).some(function(k){ var f=ffC[k]; return (k!==id||/^[DP]_/.test(id))&&f&&f.chave===it.chave&&/^(enviado|verificar|enviando)$/.test(f.st||'')&&((f.extra&&f.extra.campanha)||'')===sg.campanha; }); }
+        if(jaCp){ await filaConcluir(l,id,it,'pulado','já recebeu esta campanha'); return {a:'c'}; } } /* v5.9: campanha sem trava (desculpas, promoção) nunca vai duas vezes */
+      var cc5=filaClienteCerto(c,it); if(cc5){ await filaConcluir(l,id,it,'pulado',cc5); return {a:'c'}; } /* v5.22.5 (Marcelo 17/12): 100% no cliente certo */
+      var rm=sg.semTrava?null:await checarRemoto(c); if(rm&&dias(rm.em.slice(0,10),hoje())<regras().diasCliente){ await filaConcluir(l,id,it,'pulado','outro computador acabou de enviar'); return {a:'c'}; }
+      return {a:'ok',c:c,sg:sg,it:it}; }
+/* gerado pelo dev/nuvem/aplicar.py a partir do registrarContato (não editar à mão) */
+function regMontar(c,tipo,msg,canal,s,extra,agora){
+  var r={id:'m'+agora.getTime().toString(36)+Math.random().toString(36).slice(2,6),em:agora.toISOString(),dia:hoje(),canal:canal||'cesta',tipo:tipo,por:(S.sync&&S.sync.computador)||'',
+    cod:c.codigo||'',nome:c.nome,chaves:chavesContato(c),produtos:(s.ofertas||s.itens||[]).map(function(o){return o.produto||o.nome;}).concat((s.novidades||[]).slice(0,1).map(function(o){return o.produto;})) /* Task 6: mensagem da linha (sgAba) não tem ofertas/novidades — antes o registro caía e o envio 1 a 1 não era anotado */,msg:String(msg||'').slice(0,600),situacao:s.situacao||'',variante:s.variante||'',lojaCli:c.loja||'',atendente:s.atendente||'',vh:s.vh||'',vb:s.vb||'',vtxt:String(s.vtxt||'').slice(0,200),atu:agora.toISOString(),pendente:true}; if(s.redator) r.redator=s.redator; if(s.redGrupo) r.redGrupo=s.redGrupo; /* v5.18: IA × fixo */
+  if(extra) Object.keys(extra).forEach(function(k){ if(extra[k]) r[k]=extra[k]; });
+  return r; }
+/* <<< ENVIO-NUVEM */
 init();
 })();
 </script>
