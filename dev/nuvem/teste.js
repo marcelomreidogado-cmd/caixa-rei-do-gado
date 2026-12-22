@@ -103,7 +103,7 @@ const UAZ='https://uaz.teste.local';
   ok(await pg.evaluate(()=>!!window.__nve.uazInst('CORONEL')),'computador agora envia pela Coronel');
   await pg.evaluate(()=>window.__nve.processarFila('CORONEL')); ok(Object.keys(T(F.db).fila.CORONEL).length===antesF,'Google vivo: o computador não manda as aprovadas ('+antesF+' continuam)');
   ok(/nuvem/.test(await pg.evaluate(()=>window.__nve.motorTxt('CORONEL'))),'Acompanhar diz que sai pela nuvem');
-  T(F.db).envio_nuvem.bat.l.CORONEL.em=new Date(Date.now()-3600e3).toISOString(); T(F.db).envio_nuvem.bat.em=T(F.db).envio_nuvem.bat.l.CORONEL.em; await pg.evaluate(()=>window.__nve.nveLer(true));
+  T(F.db).envio_nuvem.bat.l.CORONEL.em=new Date((await agoraPg())-3600e3).toISOString(); T(F.db).envio_nuvem.bat.em=T(F.db).envio_nuvem.bat.l.CORONEL.em; await pg.evaluate(()=>window.__nve.nveLer(true));
   const alm=await pg.evaluate(()=>window.__nve.nveAlarme('CORONEL')); ok(/sem sinal do Google/.test(alm),'Painel avisa: Google sem sinal ('+alm+')');
   await pg.clock.runFor(200e3); const p1=pg.evaluate(()=>window.__nve.processarFila('CORONEL')); for(let i=0;i<30;i++){ await pg.clock.runFor(6000); if(Object.keys(T(F.db).fila.CORONEL).length<antesF) break; }
   const pcF=Object.values(T(F.db).fila_feita.CORONEL[hojeD]).filter(x=>x.st==='enviado'&&(!x.envio||x.envio.pc!=='nuvem'));

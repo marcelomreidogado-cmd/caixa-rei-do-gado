@@ -12,8 +12,8 @@
    Com o envio pela nuvem ligado e vivo para a loja, o computador não manda as aprovadas (deixa para o Google); se o Google parar
    (sem sinal há 6 min), o computador volta a mandar sozinho. Kit (foto) e mensagem de outro dia continuam saindo pelo computador. */
 var NVE={cfg:{},bat:null,lido:0,lendo:false,sig:{},rodando:false,VIVO_MS:6*60e3,ERRO_MS:10*60e3};
-async function nveLer(forcar){ if(!syncAtivo()||NVE.lendo) return; if(!forcar&&Date.now()-NVE.lido<120e3) return; NVE.lendo=true;
-  try{ var v=await fb('GET','envio_nuvem')||{}; NVE.cfg=v.cfg||{}; NVE.bat=v.bat||null; NVE.lido=Date.now(); }catch(e){} finally{ NVE.lendo=false; } }
+async function nveLer(forcar){ if(!syncAtivo()) return; if(NVE.lendo){ if(!forcar) return; try{ await NVE.lendoP; }catch(e){} } if(!forcar&&Date.now()-NVE.lido<120e3) return; NVE.lendo=true; var fim0, pr0=new Promise(function(r){ fim0=r; }); NVE.lendoP=pr0; /* v5.25.2: leitura forçada espera a que já está em andamento e lê de novo */
+  try{ var v=await fb('GET','envio_nuvem')||{}; NVE.cfg=v.cfg||{}; NVE.bat=v.bat||null; NVE.ped=v.pedido||{}; NVE.rec=v.recarregar||null; NVE.lido=Date.now(); }catch(e){} finally{ NVE.lendo=false; fim0(); } }
 function nveOn(l){ var c=(NVE.cfg||{})[l]; return !!(c&&c.on); }
 function nveBatLoja(l){ var b=NVE.bat&&NVE.bat.l&&NVE.bat.l[l]; return b&&b.em?b:null; }
 function nveLojaViva(l){ var b=nveBatLoja(l), ag=Date.now(); if(!b||ag-Date.parse(b.em)>=NVE.VIVO_MS) return false; if(/^(ok|limite|pausada)$/.test(b.st||'')) return true; return !!(b.ult&&ag-Date.parse(b.ult)<NVE.VIVO_MS); } /* revisão I7: Google com erro/sem internet/devagar e sem envio recente = o computador volta a mandar */
@@ -98,4 +98,19 @@ async function nveLigar(l){ if(!podeLoja(l)){ toast(semPermMsg(),'erro'); return
 function nveBotao(l,i){ return '<div class="filtros"><span class="nota uzinfo">☁ Envio pela nuvem: <b>'+esc(nveStatusTxt(l))+'</b></span>'+((i&&i.url&&i.token)||nveOn(l)?'<button class="btn sec mini" data-nveloja="'+l+'">'+(nveOn(l)?'Desligar envio pela nuvem':'Ligar envio pela nuvem')+'</button>':'')+'</div>'; }
 (function nveVez(ms){ setTimeout(function(){ nveAprovar().catch(function(){}).then(function(){ nveVez(90e3); }); },ms); })(25e3);
 setTimeout(function(){ nveLer(true).catch(function(){}); },15e3);
-if(window.AMB_TESTE) window.__nve={NVE:NVE,FM:FM,S:S,nveAprovar:nveAprovar,nveAprovarLoja:nveAprovarLoja,nveLer:nveLer,nveQuando:nveQuando,nveDeixa:nveDeixa,nveStatusTxt:nveStatusTxt,nveAlarme:nveAlarme,nveLigar:nveLigar,processarFila:processarFila,filaConferir:filaConferir,regMontar:regMontar,registrarContato:registrarContato,loteUazapi:loteUazapi,sugestoes:sugestoes,podeSair:podeSair,motorTxt:motorTxt,pnAlarmesAuto:pnAlarmesAuto,uazInst:uazInst,render:render,nveVoltarSe:nveVoltarSe,nveSrvOk:nveSrvOk,nveAprovadoHoje:nveAprovadoHoje};
+/* v5.25.2 (Marcelo 22/12: "ligar agora, sem depender de funcionário"): o administrador pede em envio_nuvem/pedido/{L}={on:true};
+   o computador da loja (o que tem a Uazapi dela) liga o envio pela nuvem sozinho, sem perguntar, e grava o resultado em pedido/{L}/res. */
+var NVE_PED_TENT={};
+async function nvePedidoVer(){ if(!syncAtivo()) return; var P=NVE.ped||{};
+  for(var i=0;i<LOJAS_ENVIO.length;i++){ var l=LOJAS_ENVIO[i], pd=P[l]; if(!pd||!pd.on||nveOn(l)||!podeLoja(l)) continue; var inst=uazInst(l)&&(uazCfg().inst||{})[l]; if(!inst||!inst.url||!inst.token) continue;
+    if(NVE_PED_TENT[l]&&Date.now()-NVE_PED_TENT[l]<10*60e3) continue; NVE_PED_TENT[l]=Date.now(); var j;
+    try{ j=await rdChamar({acao:'envioNuvem',token:AU.tok||'',teste:!!window.AMB_TESTE,loja:l,ligar:true,url:uazBase(inst),tokUaz:inst.token}); }catch(e){ j={erro:e.message||'sem resposta do script'}; }
+    try{ await fb('PATCH','envio_nuvem/pedido/'+l+'/res',{ok:!!(j&&j.ok),erro:j&&j.ok?'':String((j&&j.erro)||'?').slice(0,160),em:new Date().toISOString(),pc:idAba(),nome:(S.sync&&S.sync.computador)||''}); }catch(e){}
+    if(j&&j.ok){ await nveLer(true); NVE.sig={}; nveAprovar().catch(function(){}); } } }
+/* v5.25.2: versão nova publicada = o computador recarrega sozinho (no máx. 1 vez a cada 30 min por versão; nunca com a pessoa digitando) */
+function nveVerNum(v){ return String(v||'').split('.').map(function(x){ return ('000'+(parseInt(x,10)||0)).slice(-3); }).join('.'); }
+function nveRecarregarVer(){ var r=NVE.rec; if(!r||!r.v||nveVerNum(r.v)<=nveVerNum(VERSAO_CESTA)) return; var k='cesta_rec_'+r.v, ult=+(localStorage.getItem(k)||0); if(Date.now()-ult<30*60e3) return;
+  var ae=document.activeElement; if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&String(ae.value||'').length) return; if(document.querySelector('#modal.on')) return;
+  localStorage.setItem(k,String(Date.now())); location.reload(); }
+setInterval(function(){ nveLer().then(function(){ nveRecarregarVer(); return nvePedidoVer(); }).catch(function(){}); },60e3);
+if(window.AMB_TESTE) window.__nve={nvePedidoVer:nvePedidoVer,nveRecarregarVer:nveRecarregarVer,nveVerNum:nveVerNum,NVE:NVE,FM:FM,S:S,nveAprovar:nveAprovar,nveAprovarLoja:nveAprovarLoja,nveLer:nveLer,nveQuando:nveQuando,nveDeixa:nveDeixa,nveStatusTxt:nveStatusTxt,nveAlarme:nveAlarme,nveLigar:nveLigar,processarFila:processarFila,filaConferir:filaConferir,regMontar:regMontar,registrarContato:registrarContato,loteUazapi:loteUazapi,sugestoes:sugestoes,podeSair:podeSair,motorTxt:motorTxt,pnAlarmesAuto:pnAlarmesAuto,uazInst:uazInst,render:render,nveVoltarSe:nveVoltarSe,nveSrvOk:nveSrvOk,nveAprovadoHoje:nveAprovadoHoje};
