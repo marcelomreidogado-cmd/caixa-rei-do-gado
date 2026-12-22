@@ -4155,6 +4155,16 @@ function encerraConversa(t){ var raw=String(t==null?'':t).trim(); if(!raw) retur
   if(/^(sair|parar|pare|nao quero|nao obrigad\w*|hj nao\b.*|hoje nao\b.*|sim|claro|tudo certo|tudo bem|certo|abs|abss|bj|bjs|ta|ta bom|beleza|perfeito)$/.test(so)) return true;
   var fecha=/\b(ok|okay|oks|blz\w*|abs|beleza|nobrigad\w*|obgd\w*|tb|p vc|pra vc|para vc|obrigad\w*|obg|brigad\w*|valeu|vlw|agrade\w*|igualmente|abraco\w*|bjs|beijo\w*|tmj|amem|joia|show|top|perfeito|combinado|certinho|fechado|tbm|tambem|boa semana|bom fim de semana|bom final de semana|de nada|deus abencoe|maravilha|otimo|vou ver|te falo|te aviso|mais tarde|recebi|chegou|ja comprei)\b/.test(so);
   if(fecha&&!pede) return so.split(' ').length<=18; if(fecha&&/\b(obrigad\w*|obg|valeu|agrade\w*)\b/.test(so)&&so.split(' ').length<=8) return true; return false; }
+/* v5.26: a conversa não espera resposta da loja (fim natural, resposta curta a uma pergunta da loja, recusa, robô/propaganda) */
+var RE_SEMRESP_BOT=/\b(canal oficial|recebemos sua mensagem|ja encaminhamos|para agendar|somos do time|aviso de renovacao|atualizacao pendente|o seu pedido \d+|sabia que voce pode|estamos entrando nos ultimos|nao responda|mensagem automatica)\b/;
+var RE_SEMRESP_FIM=/^(ate|ate mais|ate logo|ate ja|ate amanha|ate sabado|ate segunda|tranquilo|tranquila|tranquilo entao|to indo|tou indo|estou indo|ja estou indo|ja to indo|indo|ja vou|vou ai|nota 10|nota mil|tudo certo nota 10|tudo otimo|tudo certinho|amei|adorei|gostei|delicia|uma delicia|muito bom|muito boa|estava otimo|estava otima|estava muito bom|estava uma delicia|ficou otimo|ok obrigado|ok obrigada|no aguardo|aguardo|fico no aguardo)$/;
+var RE_SEMRESP_NAO=/\b(essa semana nao|esta semana nao|semana que vem|no momento nao|por enquanto nao|agora nao|nao estou em casa|nao estou precisando|nao to precisando|nao preciso|nao posso|estou viajando|to viajando|depois eu (te )?(chamo|falo|aviso|vejo)|qualquer coisa (te )?(chamo|falo|aviso))\b/;
+var RE_SEMRESP_PAG=/^(no |na |em |pelo |pela )?(cartao( de)? (credito|debito)|cartao|credito|debito|pix|dinheiro|especie|forma de pagamento( no| em| pelo)? ?(cartao( de)? )?(credito|debito|pix|dinheiro))$/;
+function cvSemResposta(t){ if(encerraConversa(t)) return true; var n=cvNorm(String(t==null?'':t)).replace(/^\[[^\]]*\]\s*/,'').trim(); if(!n) return false;
+  var so=n.replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim(); if(RE_SEMRESP_BOT.test(so)) return true; if(n.indexOf('?')>=0||!so) return false;
+  if(RE_SEMRESP_FIM.test(so)||RE_SEMRESP_PAG.test(so)) return true;
+  if(RE_SEMRESP_NAO.test(so)&&so.split(' ').length<=30&&!/\b(quero|queria|separa|separe|reserva|manda|mande|gostaria|encomenda|pedido)\b/.test(so)) return true;
+  return false; }
 function cvAplicar(e,m){ if(!m||(m.de!=='c'&&m.de!=='l')||!m.em) return false; var em=m.em, mud=false;
   var nt=String((m.mt&&!/^🎤/.test(String(m.txt||''))?'['+m.mt+'] ':'')+String(m.txt||'').replace(/^\[[^\]]*\]\s*/,'')).replace(/\s+/g,' ').trim().slice(0,90);
   if(!e.u||em>e.u){ e.u=em; e.ud=m.de; e.ut=nt; mud=true; } else if(em===e.u&&m.de===e.ud&&nt&&nt!==e.ut&&(!e.ut||/^\[audio\]/.test(e.ut))){ e.ut=nt; mud=true; }
@@ -4163,7 +4173,7 @@ function cvAplicar(e,m){ if(!m||(m.de!=='c'&&m.de!=='l')||!m.em) return false; v
   return mud; }
 function cvMesclar(a,b){ if(!a) return b?Object.assign({},b):null; if(!b) return a; var r=Object.assign({},a);
   if((b.u||'')>(a.u||'')){ r.u=b.u; r.ud=b.ud; r.ut=b.ut; r.ad=b.ad||null; } else if(b.u===a.u&&b.ut&&(!a.ut||/^\[audio\]/.test(a.ut))) r.ut=b.ut; ['uc','ul'].forEach(function(k){ if((b[k]||'')>(r[k]||'')) r[k]=b[k]; });
-  if(b.rp&&(!r.rp||b.rp.em>r.rp.em)) r.rp=b.rp; if(b.li&&(!r.li||b.li.em>r.li.em)) r.li=b.li; if(r.ad&&r.ul&&r.ul>r.ad) r.ad=null; r.K=r.K||b.K; r.l=r.l||b.l; return r; }
+  if(b.rp&&(!r.rp||b.rp.em>r.rp.em)) r.rp=b.rp; if(b.li&&(!r.li||b.li.em>r.li.em)) r.li=b.li; if(b.ok&&(!r.ok||b.ok.em>r.ok.em)) r.ok=b.ok; if(r.ad&&r.ul&&r.ul>r.ad) r.ad=null; r.K=r.K||b.K; r.l=r.l||b.l; return r; }
 /* chamada pelo histAdd: só mensagens realmente novas */
 function cvRegistrar(c,msgs){ if(!c||!msgs||!msgs.length) return; var K=histK(c);
   msgs.forEach(function(m){ var l=m.loja||c.loja||''; if(!l) return; var k=cvKey(K,l), e=CV.d[k]||{K:K,l:l}; if(cvAplicar(e,m)){ CV.d[k]=e; CV.fila[k]=1; } });
@@ -4171,7 +4181,7 @@ function cvRegistrar(c,msgs){ if(!c||!msgs||!msgs.length) return; var K=histK(c)
 async function cvEnviar(){ if(!syncAtivo()) return; if(!CV.ok){ clearTimeout(CV.tmr); CV.tmr=setTimeout(cvEnviar,5000); return; }
   var ks=Object.keys(CV.fila); if(!ks.length) return; CV.fila={}; var p={};
   for(var g=0;g<ks.length;g+=8){ await Promise.all(ks.slice(g,g+8).map(async function(k){ try{ var rem=await fb('GET','conv/'+k); if(rem) CV.d[k]=cvMesclar(CV.d[k],rem); }catch(x){} })); }
-  ks.forEach(function(k){ var e=CV.d[k]; if(!e) return; ['K','l','u','ud','ut','uc','ul','rp','li'].forEach(function(f){ if(e[f]!=null) p[k+'/'+f]=e[f]; }); p[k+'/ad']=e.ad||null; });
+  ks.forEach(function(k){ var e=CV.d[k]; if(!e) return; ['K','l','u','ud','ut','uc','ul','rp','li','ok'].forEach(function(f){ if(e[f]!=null) p[k+'/'+f]=e[f]; }); p[k+'/ad']=e.ad||null; });
   try{ await fb('PATCH','conv',p); for(var i=0;i<ks.length;i+=40) avisarMudanca({t:'conv',ks:ks.slice(i,i+40)}); }catch(e){ ks.forEach(function(k){ CV.fila[k]=1; }); clearTimeout(CV.tmr); CV.tmr=setTimeout(cvEnviar,15000); } }
 async function cvCarregar(){ if(!syncAtivo()) return; try{ var d=(await fb('GET','conv'))||{}; Object.keys(d).forEach(function(k){ CV.d[k]=cvMesclar(CV.d[k],d[k]); }); CV.ok=true; CV.em=Date.now(); }catch(e){} }
 async function cvPuxar(ks){ for(var i=0;i<ks.length;i++){ try{ var e=await fb('GET','conv/'+ks[i]); if(e) CV.d[ks[i]]=cvMesclar(CV.d[ks[i]],e); }catch(x){} } }
@@ -4179,8 +4189,11 @@ async function cvPuxar(ks){ for(var i=0;i<ks.length;i++){ try{ var e=await fb('G
 async function cvMarcarLido(t){ if(!t||!t.e||!t.c) return; var p=meuPapel(); if(p.adm&&!p.legado) return; if(restrito()&&t.loja!==minhaLoja()) return;
   var e=t.e; if(!e.uc||(e.li&&e.li.em>=e.uc)) return; e.li={em:new Date().toISOString(),por:p.nome||S.sync.computador||'loja'}; var ek=t.ek||t.k; CV.d[ek]=e; /* v5.14: grava na entrada de onde veio a conversa (pode ser a chave antiga do número) */
   if(syncAtivo()){ try{ await fb('PUT','conv/'+ek+'/li',e.li); avisarMudanca({t:'conv',ks:[ek]}); }catch(x){} } }
+async function cvEncerrarMao(k){ var t=threadsConversa().filter(function(x){ return x.k===k; })[0]; if(!t||!t.e) return; var ek=t.ek||t.k, e=CV.d[ek]||t.e, p=meuPapel();
+  var ok={em:new Date().toISOString(),por:p.nome||nomeUsuario(AU.user)||S.sync.computador||'loja'}; e.ok=ok; CV.d[ek]=e; S._thrM=null; render();
+  if(syncAtivo()){ try{ await fb('PUT','conv/'+ek+'/ok',ok); avisarMudanca({t:'conv',ks:[ek]}); }catch(x){ toast('Sem internet: a marcação fica só neste computador por enquanto.'); } } }
 function cvEstado(e){ var o={pend:false,enc:false,nl:false,desde:'',rpHoje:null};
-  if(!e) return o; o.pend=e.ud==='c'&&!encerraConversa(e.ut); o.enc=e.ud==='c'&&!o.pend;
+  if(!e) return o; o.pend=e.ud==='c'&&!cvSemResposta(e.ut); if(o.pend&&e.ok&&e.ok.em&&e.uc&&e.ok.em>=e.uc){ o.pend=false; o.okMao=true; } o.enc=e.ud==='c'&&!o.pend;
   if(o.pend){ o.desde=(e.ad&&(!e.ul||e.ad>e.ul))?e.ad:e.uc; if(Date.now()-Date.parse(o.desde)>CV_DIAS*864e5){ o.pend=false; o.velha=true; o.desde=''; } else o.nl=!e.li||e.li.em<e.uc; }
   if(e.rp&&horaSP(e.rp.em).dia===hoje()) o.rpHoje=e.rp; return o; }
 function esperaTxt(iso){ if(!iso) return ''; var m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/60000)); return m<1?'agora':m<60?m+' min':m<1440?Math.floor(m/60)+' h':Math.floor(m/1440)+' d'; }
@@ -4196,7 +4209,7 @@ async function cvMontar(forcar){ if(!syncAtivo()||!S.model||CV.montando) return;
       for(var j=i;j<Math.min(i+30,ks.length);j+=6){ await Promise.all(ks.slice(j,Math.min(j+6,i+30,ks.length)).map(async function(K0){ var c=clientePorK(K0); if(!c) return; var K=histK(c), H; try{ H=(await fb('GET','hist/'+K0))||{}; }catch(e){ return; }
           var ms=Object.keys(H).map(function(id){ return H[id]; }); (porK[K]||[]).forEach(function(r){ var l=r.envioLoja||r.lojaCli||c.loja; if(r.msg) ms.push({em:r.em,de:'l',txt:r.msg,loja:l}); (r.conversa||[]).forEach(function(x){ ms.push({em:x.em,de:x.de||'c',txt:x.txt,loja:l}); }); });
           ms.filter(function(m){ return m&&m.em&&(m.de==='c'||m.de==='l')&&(m.txt||m.mt); }).sort(function(a,b){ return a.em<b.em?-1:a.em>b.em?1:0; }).forEach(function(m){ var l=m.loja||c.loja||''; if(!l) return; var k=cvKey(K,l), e=novos[k]||(novos[k]={K:K,l:l}); cvAplicar(e,m); }); })); }
-      var p={}; Object.keys(novos).forEach(function(k){ var e=cvMesclar(novos[k],CV.d[k]); CV.d[k]=e; ['K','l','u','ud','ut','uc','ul','rp','li'].forEach(function(f){ if(e[f]!=null) p[k+'/'+f]=e[f]; }); p[k+'/ad']=e.ad||null; });
+      var p={}; Object.keys(novos).forEach(function(k){ var e=cvMesclar(novos[k],CV.d[k]); CV.d[k]=e; ['K','l','u','ud','ut','uc','ul','rp','li','ok'].forEach(function(f){ if(e[f]!=null) p[k+'/'+f]=e[f]; }); p[k+'/ad']=e.ad||null; });
       if(Object.keys(p).length) await fb('PATCH','conv',p); var fim=Math.min(i+30,ks.length); await fb('PATCH','conv_meta',{cur:fim,lock:{pc:idAba(),em:new Date().toISOString()}});
       CV.montando.n=fim; pintarVivo(); if(S.aba==='conversas'&&fim%150===0) avRender(); }
     await fb('PUT','conv_meta',{v:1,em:new Date().toISOString(),pc:idAba(),n:ks.length}); avisarMudanca({t:'conv',todos:1});
@@ -4628,7 +4641,7 @@ function chatConversa(t){ var c=t.c, r=t.r, rid=c?'K_'+c.chave+'~'+(t.loja||''):
     if(ehAudio(x)&&!x.tr) return dh+'<div class="bb '+(x.de==='c'?'in':'out')+'" data-em="'+esc(x.em)+'"><i>🎤 áudio</i> '+(c&&x.id&&!uazLeitura(x.loja||c.loja)?'<small class="nota"> · transcrição automática no computador da loja</small>':'')+(c&&x.id&&uazLeitura(x.loja||c.loja)?'<button class="ico txt" data-transc="'+esc(x.id)+'" data-c="'+esc(c.chave)+'">Transcrever</button>':'')+'<small>'+new Date(x.em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</small></div>';
     return dh+'<div class="bb '+(x.de==='c'?'in':'out')+'" data-em="'+esc(x.em)+'">'+(x.mt&&!x.tr?'<i>['+esc(x.mt)+']</i> ':'')+esc(x.txt||'').replace(/\n/g,'<br>')+seloAnul(x)+'<small>'+(x.de==='l'&&x.por?esc(x.por)+' · ':'')+new Date(x.em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</small></div>'; }).join('');
   var st=c&&!c.avulso?(optout(c)?'<button class="ico txt" data-cvlibc="'+esc(rid)+'" title="Voltar a receber mensagens">↩ Liberar</button>':(soPromo(c)?'<button class="ico txt" data-cvlibc="'+esc(rid)+'">↩ Liberar</button>':'<button class="ico txt" data-cvpromoc="'+esc(rid)+'" title="Só recebe promoções">Só promo</button>')+'<button class="ico txt perigo" data-cvsairc="'+esc(rid)+'" title="Não recebe mais mensagens">SAIR</button>'):'';
-  return '<div class="cv-m"><div class="cv-h"><div class="av" style="background:'+corAvatar(t.nome)+'">'+esc(iniciais(t.nome))+'</div><div><b'+(c&&!c.avulso?' class="lk" data-cli="'+esc(c.chave)+'"':'')+'>'+esc(c&&c.avulso?t.nome:tituloProd(t.nome))+'</b><small>'+esc(tituloProd(t.loja))+(c&&c.celular?' · '+esc(foneFmt(c.celular)):'')+(c&&optout(c)?' · <span class="tg">SAIR</span>':c&&soPromo(c)?' · <span class="tg p">só promoções</span>':'')+'</small></div><div class="cv-acts">'+st+(c?'<button class="ico" data-histatu="'+esc(c.chave)+'" title="Buscar a conversa inteira no WhatsApp da loja">⟳</button>':'')+'</div></div>'+
+  return '<div class="cv-m"><div class="cv-h"><div class="av" style="background:'+corAvatar(t.nome)+'">'+esc(iniciais(t.nome))+'</div><div><b'+(c&&!c.avulso?' class="lk" data-cli="'+esc(c.chave)+'"':'')+'>'+esc(c&&c.avulso?t.nome:tituloProd(t.nome))+'</b><small>'+esc(tituloProd(t.loja))+(c&&c.celular?' · '+esc(foneFmt(c.celular)):'')+(c&&optout(c)?' · <span class="tg">SAIR</span>':c&&soPromo(c)?' · <span class="tg p">só promoções</span>':'')+'</small></div><div class="cv-acts">'+(t.st&&t.st.pend?'<button class="ico txt" data-cvok="'+esc(t.k)+'" title="A conversa terminou e não precisa de resposta: sai de Aguardando até o cliente escrever de novo">✓ Não precisa responder</button>':'')+st+(c?'<button class="ico" data-histatu="'+esc(c.chave)+'" title="Buscar a conversa inteira no WhatsApp da loja">⟳</button>':'')+'</div></div>'+
     '<div class="rc-cel">'+reclBloco(t)+pdBloco(t)+(c&&c.avulso?'<div class="rc-mini"><button class="btn sec mini" data-avnome="'+esc(c.celular)+'">Mudar o nome</button><button class="btn sec mini" data-ncmarcar="'+esc(c.celular)+'">Não mostrar (funcionário)</button></div>':'')+'</div>'+
     '<div class="cv-chat" id="cvchat">'+(bol||'<div class="cv-vazio">Sem mensagens ainda</div>')+(fx[1]<fx[2]?'<button type="button" class="btn sec mini cv-mais" data-cvrecentes="1">Ver as mais recentes ('+num(fx[2]-fx[1])+') ↓</button>':'')+'</div>'+
     '<div class="cv-comp-box"><div class="chips">'+(t.rc?(function(){ var T=reclTextos(t.c,t.rc); return T.ini?'<button class="chip sugr rc" data-sugresp="'+esc(T.ini)+'" title="Resposta para a reclamação">⚠ '+esc(T.ini.slice(0,60))+'…</button>':''; })():'')+(function(){ var rs=t.c&&t.c.avulso||t.rc?'':respostaSugerida(t); return rs?'<button class="chip sugr" data-sugresp="'+esc(rs)+'" title="Resposta sugerida pela última mensagem do cliente">💡 '+esc(rs.slice(0,60))+(rs.length>60?'…':'')+'</button>':''; })()+mpChips(t)+RESP_RAPIDAS.map(function(x,i){ var lb=x.replace('{nome}',primeiroNome(t.nome)).replace(/\{a:([^|}]*)\|[^}]*\}/g,'$1'); return '<button class="chip" data-rapidac="'+i+'">'+esc(lb.slice(0,38))+(lb.length>38?'…':'')+'</button>'; }).join('')+'</div>'+
@@ -4957,7 +4970,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.25.3', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.25.4', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -7369,13 +7382,23 @@ function reclamacaoDe(txt,antes){ var n=' '+rgNorm(String(txt||'').replace(/[^\w
   if(RE_RECL_RISO.test(n)) return null; var ctx=RE_RECL_CTX.test(n)||(!!antes&&RE_RECL_CTX.test(' '+rgNorm(String(antes).replace(/[^\wÀ-ÿ\s]/g,' '))+' ')); /* o produto pode estar na mensagem anterior do cliente */
   for(var i=0;i<RECL_TIPOS.length;i++){ var tp=RECL_TIPOS[i][0], m=RECL_TIPOS[i][2].exec(n); if(!m) continue; if(tp!=='atendimento'&&tp!=='cobranca'&&!ctx) continue; if(RE_RECL_NAO.test(n)) return null; if(tp!=='estragado'&&RE_RECL_ELOGIO.test(n)) return null; return {tipo:tp,nome:RECL_TIPOS[i][1],trecho:m[0].trim()}; } return null; }
 var RC={d:{},ok:false,SLA:30};
-async function reclCarregar(){ if(!syncAtivo()) return; try{ RC.d=(await fb('GET','reclam'))||{}; RC.ok=true; reclMudou(); }catch(e){ clearTimeout(RC.tmr); RC.tmr=setTimeout(reclCarregar,60000); } } /* sem conseguir ler, tenta de novo em 1 min */
+async function reclCarregar(){ if(!syncAtivo()) return; try{ RC.d=(await fb('GET','reclam'))||{}; RC.ok=true; reclMudou(); clearTimeout(RC.tAuto); RC.tAuto=setTimeout(reclAutoFechar,8000); }catch(e){ clearTimeout(RC.tmr); RC.tmr=setTimeout(reclCarregar,60000); } } /* sem conseguir ler, tenta de novo em 1 min */
 function reclMudou(){ S.vincVer=(S.vincVer||0)+1; RC.ver=(RC.ver||0)+1; var ab={}, n=0; Object.keys(RC.d).forEach(function(K){ var o=RC.d[K]||{}; Object.keys(o).forEach(function(id){ if(o[id]&&o[id].st==='aberto'){ ab[K]=1; n++; } }); }); RC.ab=ab; RC.nAb=n; } /* revisão: só a pausa muda (podeSair confere ao vivo); nada de recalcular o motor inteiro */
+/* v5.26 (decisão do Marcelo, 22/12): reclamação que a loja já respondeu fecha sozinha 3 dias depois da resposta, ou antes se o cliente comprou de novo depois da reclamação.
+   Acompanhamento vencido há 3 dias também sai da lista. Roda ao ler as reclamações e a cada 30 min, em qualquer computador (gravar duas vezes dá o mesmo resultado). */
+var RC_AUTO_DIAS=3;
+async function reclAutoFechar(){ clearTimeout(RC.tAuto); RC.tAuto=setTimeout(reclAutoFechar,30*60e3); if(!RC.ok||!syncAtivo()) return; var agora=Date.now(), h=hoje(), n=0;
+  var L=[]; Object.keys(RC.d).forEach(function(K){ reclCasos(K).forEach(function(x){ L.push(Object.assign({},x,{K:K})); }); }); for(var i=0;i<L.length;i++){ var x=L[i]; if(!x||!x.id) continue;
+    if(x.st==='aberto'&&x.resp&&x.resp.em){ var c=null; try{ c=clientePorK(x.K); }catch(e){} var dRec=String(x.em||'').slice(0,10);
+      var comprou=c&&(c.compras||[]).some(function(d){ return d&&d.data&&d.data>dRec; }), passou=agora-Date.parse(x.resp.em)>=RC_AUTO_DIAS*864e5;
+      if(comprou||passou){ await reclGravar(x.K,x.id,{st:'resolvido',fim:{em:new Date().toISOString(),por:'automático'},auto:comprou?'comprou de novo':'respondida há '+RC_AUTO_DIAS+' dias'}); n++; } }
+    else if(x.st==='resolvido'&&x.acompEm&&!x.acomp&&addDias(x.acompEm,RC_AUTO_DIAS)<=h){ await reclGravar(x.K,x.id,{acomp:{em:new Date().toISOString(),por:'automático'}}); n++; } }
+  if(n){ try{ avRender(); }catch(e){} } return n; }
 function reclCasos(K){ var o=RC.d[K]||{}; return Object.keys(o).map(function(id){ return Object.assign({id:id},o[id]); }).filter(function(x){ return x&&x.em; }).sort(function(a,b){ return a.em<b.em?1:-1; }); }
 function reclKs(c){ if(!c) return []; var K=histK(c), a=[K]; if(!c.avulso) (c.codAltArr||[]).forEach(function(x){ a.push('C_'+String(x).replace(/[.#$\[\]\/\s]/g,'_')); }); return a; }
 function reclAberta(c){ if(!RC.nAb||!c) return null; var ks=reclKs(c); for(var i=0;i<ks.length;i++){ if(!RC.ab[ks[i]]) continue; var a=reclCasos(ks[i]).filter(function(x){ return x.st==='aberto'; })[0]; if(a) return a; } return null; }
 function reclAcomp(c){ var ks=reclKs(c), h=hoje(); for(var i=0;i<ks.length;i++){ var a=reclCasos(ks[i]).filter(function(x){ return x.st==='resolvido'&&x.acompEm&&x.acompEm<=h&&!x.acomp; })[0]; if(a) return a; } return null; }
-function reclPausa(c){ if(!c||c.avulso) return null; var a=reclAberta(c); return a?{ate:'9999-12-31',por:'reclamação',motivo:'reclamação aberta ('+(a.tn||RECL_NOMES[a.tipo]||'')+') — volta a receber quando a loja marcar como resolvida',em:a.em}:null; }
+function reclPausa(c){ if(!c||c.avulso) return null; var a=reclAberta(c); return a?{ate:'9999-12-31',por:'reclamação',motivo:'reclamação aberta ('+(a.tn||RECL_NOMES[a.tipo]||'')+') — volta a receber quando a loja marcar como resolvida (ou sozinha 3 dias depois da resposta da loja)',em:a.em}:null; }
 async function reclGravar(K,id,p){ RC.d[K]=RC.d[K]||{}; RC.d[K][id]=Object.assign(RC.d[K][id]||{},p); reclMudou();
   if(syncAtivo()){ try{ await fb('PATCH','reclam/'+K+'/'+id,p); avisarMudanca({t:'reclam',K:K}); }catch(e){ toast('Não salvou a reclamação na nuvem. Confira a internet.','erro'); } } }
 function reclAbrir(c,m,r,por){ var K=histK(c), ab=reclAberta(c); if(ab) return ab; var ja=reclCasos(K).filter(function(x){ return x.msgEm===m.em; })[0]; if(ja) return null; /* a mesma mensagem não reabre um caso fechado */
@@ -8208,6 +8231,7 @@ function bind(){
     if((b=t.closest('[data-rcmarcar]'))){ var thM=threadsConversa().filter(function(x){ return x.k===b.dataset.rcmarcar; })[0]; if(!thM||!thM.c) return; var tps=Object.keys(RECL_NOMES), op=prompt('Que tipo de reclamação?\n'+tps.map(function(k,i){ return (i+1)+' = '+RECL_NOMES[k]; }).join('\n'),'1'); if(op==null) return; var tk=tps[(parseInt(op,10)||1)-1]||'outro';
       var ultC=linhaTempo(thM.c).filter(function(x){ return x.de==='c'&&(!x.loja||x.loja===thM.loja); }).pop(); reclAbrir(thM.c,{em:new Date().toISOString(),txt:(ultC&&ultC.txt)||'(marcada pela loja)',loja:thM.loja},{tipo:tk,nome:RECL_NOMES[tk],trecho:''},nomeUsuario(AU.user)||S.sync.computador||'loja'); render(); return; }
     if((b=t.closest('[data-nctirar]'))){ await ncTirar(b.dataset.nctirar); return; }
+    if((b=t.closest('[data-cvok]'))){ await cvEncerrarMao(b.dataset.cvok); return; }
     if((b=t.closest('[data-ncmarcar]'))){ if(confirm('Esse número ('+foneFmt(b.dataset.ncmarcar)+') é de funcionário ou da loja?\nEle some das conversas em todos os computadores e nada dele entra na Cesta.')) await ncMarcar(b.dataset.ncmarcar,'funcionário'); return; }
     if((b=t.closest('[data-avnome]'))){ await avulsoRenomear(b.dataset.avnome); return; }
     if((b=t.closest('[data-histatu]'))){ var ch2=S.model.clientes[b.dataset.histatu]; b.disabled=true; b.textContent='⏳ lendo…'; var nn2=await puxarConversaCliente(ch2); await carregarHist(ch2,true); await enviarHist(); pintarHist(ch2); if(S.aba==='conversas'&&!b.closest('#modal')){ render(); rolarChat(); } toast(nn2?nn2+' mensagem(ns) nova(s) no histórico de '+primeiroNome(ch2.nome)+'.':'Histórico de '+primeiroNome(ch2.nome)+' em dia.','ok'); return; }
@@ -8705,6 +8729,7 @@ document.addEventListener('input',function(e){ var t=e.target; if(!t||!t.classLi
   else if(t.id==='pdTaxa'){ t.dataset.man='1'; pdSomar(); }
   else if(t.id==='pdTotal'){ if(t.value.trim()) t.dataset.man='1'; else { delete t.dataset.man; } } });
 document.addEventListener('change',function(e){ var t=e.target; if(!t) return; if(t.id==='pdvista'){ S.pd=S.pd||{}; S.pd.v=t.value; render(); } else if(t.id==='pdModo') pdTaxaVer(); });
+if(window.AMB_TESTE) window.__cv={reclAutoFechar:reclAutoFechar,RC:RC,threadsConversa:threadsConversa,cvSemResposta:cvSemResposta,cvEstado:cvEstado,CV:CV,abrirThread:abrirThread,histK:histK,cvKey:cvKey,render:render};
 if(window.AMB_TESTE) window.__pd={opAbrir:opAbrir,opFechar:opFechar,pdMudar:pdMudar,opEstado:opEstado,pdReenviar:pdReenviar,revVer:pdRevVer,pdSalvar:pdSalvar,pdAtencaoItens:pdAtencaoItens,respPreco:pdRespPreco,cortes:cortesNoTexto,PD:PD,OP:OP,opClasse:opClasse,pdNum:pdNum,pdTxtConf:pdTxtConf,pdPlacar:pdPlacar,pdLista:pdLista,opLista:opLista,opVerMsgs:opVerMsgs,pdCarregar:pdCarregar,pdEvento:pdEvento,pdSelo:pdSelo,pdAtrasado:pdAtrasado,pdQuandoTxt:pdQuandoTxt,pdDados:pdDados,pdBuscar:pdBuscar,pdQtdNum:pdQtdNum,pdTaxaSug:pdTaxaSug,pdPrecoDe:pdPrecoDe,pdTaxaLinha:pdTaxaLinha,pdPreco:pdPreco,telaPedidos:telaPedidos,pdBloco:pdBloco,papel:function(x){ return papelOferta(x); },histAdd:function(c,m){ return histAdd(c,m); },histK:function(c){ return histK(c); },opEstado:opEstado,pdSalvarForm:pdSalvarForm,pdAbrir:pdAbrir,opClasse:opClasse};
 /* <<< VENDA-NA-VEIA */
 /* >>> PORTEIRO (bloco) */
