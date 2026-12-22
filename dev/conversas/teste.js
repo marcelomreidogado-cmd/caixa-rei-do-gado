@@ -47,5 +47,12 @@ function dados(hojeISO){ const add=(n)=>new Date(Date.parse(hojeISO)+n*864e5).to
     const nv=JSON.stringify(F.db).includes('"ok":{"em"'); ok(nv,'marcação gravada na nuvem (conv/…/ok)');
     const b2=await pg.evaluate(()=>{ const X=window.__cv, c=window.__c, K=X.histK(c), k=X.cvKey(K,'CORONEL'), e=X.CV.d[k]; e.u=e.uc=new Date(Date.now()+1000).toISOString(); e.ud='c'; e.ut='Quanto está a picanha?'; const t=X.threadsConversa().filter(x=>x.c===c)[0]; return t.st.pend; });
     ok(b2,'mensagem nova do cliente volta para Aguardando');
+    const rc=await pg.evaluate(async()=>{ const X=window.__cv, S=window.__cesta, c=window.__c, K=window.__pd?window.__pd.histK(c):X.histK(c), d=n=>new Date(Date.now()-n*864e5).toISOString();
+      const c2=S.model.lista.filter(x=>x!==c&&x.compras&&x.compras.length)[1]; const K2=X.histK(c2); const ult=c2.compras.map(x=>x.data).sort().pop();
+      X.RC.d={}; X.RC.d[K]={a:{st:'aberto',em:d(5),resp:{em:d(4)}},b:{st:'aberto',em:d(1),resp:{em:d(0.5)}},c:{st:'aberto',em:d(6)},e:{st:'resolvido',em:d(20),acompEm:new Date(Date.now()-10*864e5).toISOString().slice(0,10)}};
+      X.RC.d[K2]={f:{st:'aberto',em:new Date(Date.parse(ult)-2*864e5).toISOString(),resp:{em:d(0.2)}}}; X.RC.ok=true;
+      const n=await X.reclAutoFechar(); const g=(k,i)=>X.RC.d[k][i]; return {n, a:g(K,'a').st, b:g(K,'b').st, c:g(K,'c').st, e:!!g(K,'e').acomp, f:g(K2,'f').st, fa:g(K2,'f').auto}; });
+    ok(rc.a==='resolvido','respondida há 4 dias fecha sozinha'); ok(rc.b==='aberto','respondida há meio dia continua aberta'); ok(rc.c==='aberto','sem resposta continua aberta');
+    ok(rc.e,'acompanhamento vencido sai da lista'); ok(rc.f==='resolvido'&&rc.fa==='comprou de novo','cliente que comprou depois fecha na hora'); ok(rc.n===3,'3 gravações ('+rc.n+')');
     ok(!errs.length,'sem erros na página: '+errs.join(' | ')); await ctx.close(); }
   await br.close(); console.log('OK',OK,'FALHAS',FALHA.length); process.exit(FALHA.length?1:0); })();
