@@ -1,0 +1,61 @@
+import sys
+p=sys.argv[1]; s=open(p).read()
+def rep(a,b):
+    global s
+    n=s.count(a)
+    if n!=1: sys.exit('gancho %d: %s'%(n,a[:80]))
+    s=s.replace(a,b)
+# 1) telas antigas (Hoje, Sugestões, Recompra, ficha, Produtos): com o agente novo, usam o texto da IA do cliente (mesma chave do cartão) ou ficam marcadas como fixo
+rep("rg,esc.join(',')].join('|');\n  if(c._sgA&&c._sgA.k===k) return c._sgA.sg;",
+    "rg,esc.join(','),agLigado(c.loja||'')?rdSig(c,inf.linha,pv?'posvenda':inf.objetivo):''].join('|');\n  if(c._sgA&&c._sgA.k===k) return c._sgA.sg;")
+rep("  if(pv) sg=sgPosVendaAba(c); /*","  if(pv){ sg=sgPosVendaAba(c); if(agLigado(c.loja||'')&&sg&&sg.mensagem) sg=rdAplicar(c,sg,'','posvenda'); } /* v5.25.5: pós-venda das abas também pela IA */ /*")
+rep("if(cesE){ sg.escolhaEquipe=true; sg.cesta=ces; } sg.ctxAba=ctx; }",
+    "if(cesE){ sg.escolhaEquipe=true; sg.cesta=ces; } sg.ctxAba=ctx; if(agLigado(c.loja||'')){ if(!rg&&!cesE) sg=rdAplicar(c,sg,inf.linha,inf.objetivo); else if(sg.mensagem) sg.redator='fixo'; } } /* v5.25.5 (22/12): antes as abas mandavam o texto fixo (7× \"excelente terça-feira\" na Bingen) */")
+# 2) porta do texto fixo: lote e envio 1 a 1
+rep("function agLigado(l){",
+    "/* v5.25.5 (22/12, Bingen): mensagem automática de objetivo que a IA escreve, em loja com o agente novo, só sai com o texto da IA (ou editada pela equipe). Vale para lote e 1 a 1, de qualquer tela. */\nfunction agObjMsg(g){ return g.objetivo||(g.situacao==='posvenda'?'posvenda':''); }\nfunction agSemIA(c,g){ if(!g||!g.mensagem||g.editadoEquipe||g.kit||g.midia||g.desculpas||g.promo) return false; var lj=g.loja||(c&&c.loja)||''; if(!agLigado(lj)) return false; var ob=agObjMsg(g); if(!RD_OBJ[ob]) return false; if(!(g.modoLinha||/^pronta:/.test(g.campanha||'')||g.situacao==='posvenda')) return false; try{ if(!ptSistema(g)) return false; }catch(e){} return g.redator!=='ia'; }\nfunction agLigado(l){")
+rep("if(g&&g.redator==='fixo'&&ptSistema(g)&&agLigado(g.loja||c.loja||'')&&!g.editadoEquipe){",
+    "if(g&&((g.redator==='fixo'&&ptSistema(g)&&agLigado(g.loja||c.loja||'')&&!g.editadoEquipe)||agSemIA(c,g))){")
+rep("  if(atendPendente(c.loja)){ abrirAtendentes('Escolha quem está enviando pela loja '+tituloProd(c.loja)+' neste computador — o nome vai na mensagem.'); return false; }\n  var jaE=0;",
+    "  if(agSemIA(c,sg)){ var ctxI=sg.situacao==='posvenda'&&!sg.linha?'pronta:posvenda':'pronta:'+(sg.linha||'')+':'+agObjMsg(sg); toast('A IA ainda não escreveu a mensagem de '+c.nome+' (o agente novo não manda texto fixo). Pedindo agora: confira o texto novo e envie de novo.','erro'); try{ rdGerar(rdItensDe([c],function(){ return ctxI; }),{max:1}).then(function(n){ c._sgA=null; c._sgP=null; try{ render(); }catch(e){} try{ avRender(); }catch(e){} }).catch(function(){}); }catch(e){} return false; }\n  if(atendPendente(c.loja)){ abrirAtendentes('Escolha quem está enviando pela loja '+tituloProd(c.loja)+' neste computador — o nome vai na mensagem.'); return false; }\n  var jaE=0;")
+rep("var VERSAO_CESTA='5.25.4'","var VERSAO_CESTA='5.25.5'")
+open(p,'w').write(s); print('ok',p)
+import sys
+p=sys.argv[1]; s=open(p).read()
+def rep(a,b):
+    global s
+    n=s.count(a)
+    if n!=1: sys.exit('gancho %d: %s'%(n,a[:80]))
+    s=s.replace(a,b)
+rep("function agLigado(l){",
+ "/* quem ficou sem texto da IA num lote: pede à IA (no máx. 25, uma vez a cada 2 min) para a próxima tentativa já ter o texto */\nvar AGP={q:{},tmr:0};\nfunction agCtxDe(g){ return g.situacao==='posvenda'&&!g.linha?'pronta:posvenda':'pronta:'+(g.linha||'')+':'+agObjMsg(g); }\nfunction agPedirIA(c,g){ try{ if(!c||!g) return; AGP.q[c.chave]={c:c,ctx:agCtxDe(g)}; clearTimeout(AGP.tmr); AGP.tmr=setTimeout(function(){ var v=Object.keys(AGP.q).slice(0,25).map(function(k){ return AGP.q[k]; }); AGP.q={}; if(!v.length) return; var its=rdItensDe(v.map(function(x){ return x.c; }),function(c2){ var x=v.filter(function(y){ return y.c===c2; })[0]; return x?x.ctx:''; }); if(its.length) rdGerar(its,{max:25}).then(function(n){ if(n){ v.forEach(function(x){ x.c._sgA=null; x.c._sgP=null; }); try{ render(); }catch(e){} } }).catch(function(){}); },2000); }catch(e){} }\nfunction agLigado(l){")
+rep("||agSemIA(c,g))){","||agSemIA(c,g))){ if(agSemIA(c,g)&&!AUTO) agPedirIA(c,g);")
+open(p,'w').write(s); print('ok')
+import sys
+p=sys.argv[1]; s=open(p).read()
+def rep(a,b):
+    global s
+    n=s.count(a)
+    if n!=1: sys.exit('gancho %d: %s'%(n,a[:90]))
+    s=s.replace(a,b)
+# agSemIA: campanhas por linha com mensagem automática também; agIAmotivo explica; agPodePedir diz quando vale pedir à IA
+rep("if(!(g.modoLinha||/^pronta:/.test(g.campanha||'')||g.situacao==='posvenda')) return false;",
+    "if(!(g.modoLinha||/^pronta:/.test(g.campanha||'')||g.situacao==='posvenda'||(g.auto&&g.linha&&/^camp:/.test(g.campanha||'')))) return false;")
+rep("function agLigado(l){",
+"""function agPodePedir(c,g){ if(!g||g.foco||g.escolhaEquipe||/^camp:/.test(g.campanha||'')) return false; if((S.regen||{})[c.chave]||((S.escolha||{})[c.chave]||[]).length) return false; var lj=g.loja||c.loja||''; return rdLigado(lj)&&!rdSemChave()&&!rdPausado(); }
+function agIAmotivo(c,g){ var lj=g.loja||c.loja||''; if(!rdLigado(lj)||rdSemChave()) return 'a IA está desligada para a loja '+tituloProd(lj)+' (Ajustes → Regras de envio): nada automático sai no texto fixo'; if(rdPausado()) return 'a IA está em pausa por alguns minutos: tente de novo daqui a pouco';
+  if(g.foco) return 'na aba Produtos o agente novo não escreve: mande pelo cartão em Para enviar hoje ou edite o texto antes de enviar'; if((S.regen||{})[c.chave]||g.escolhaEquipe) return '"Outra versão" e a troca de produto usam o texto fixo: volte para a versão da IA ou edite o texto antes de enviar'; if(/^camp:/.test(g.campanha||'')) return 'campanha com mensagem automática: com o agente novo, escreva o texto da campanha'; return 'a IA ainda não escreveu a mensagem de '+c.nome+': pedindo agora, confira o texto novo e envie de novo'; }
+function agLigado(l){""")
+rep("function agPedirIA(c,g){ try{ if(!c||!g) return;","function agPedirIA(c,g){ try{ if(!c||!g||!agPodePedir(c,g)) return; var L0=envLojaAtual(); if(!L0||L0!==(g.loja||c.loja)) return; /* Todas as lojas só lê (regra do rdAgendar) */ var t0=(AGP.ult||{})[c.chave]||0; if(Date.now()-t0<120e3) return; AGP.ult=AGP.ult||{}; AGP.ult[c.chave]=Date.now();")
+# 1 a 1: texto editado passa; loja de envio; motivo certo
+old="  if(agSemIA(c,sg)){ var ctxI=sg.situacao==='posvenda'&&!sg.linha?'pronta:posvenda':'pronta:'+(sg.linha||'')+':'+agObjMsg(sg); toast('A IA ainda não escreveu a mensagem de '+c.nome+' (o agente novo não manda texto fixo). Pedindo agora: confira o texto novo e envie de novo.','erro'); try{ rdGerar(rdItensDe([c],function(){ return ctxI; }),{max:1}).then(function(n){ c._sgA=null; c._sgP=null; try{ render(); }catch(e){} try{ avRender(); }catch(e){} }).catch(function(){}); }catch(e){} return false; }"
+new="  var sgI=Object.assign({},sg,{loja:inst.loja||sg.loja}); if(editadoPelaEquipe(sg,msg)) sgI.editadoEquipe=true; if(agSemIA(c,sgI)){ toast(c.nome+': '+agIAmotivo(c,sgI)+'. A mensagem não saiu (o agente novo não manda texto fixo).','erro'); if(agPodePedir(c,sgI)){ var ctxI=agCtxDe(sgI); try{ rdGerar(rdItensDe([c],function(){ return ctxI; }),{max:1}).then(function(n){ c._sgA=null; c._sgP=null; try{ render(); }catch(e){} try{ avRender(); }catch(e){} }).catch(function(){}); }catch(e){} } return false; }"
+rep(old,new)
+# lote: motivo certo no "fora"
+rep("||agSemIA(c,g))){ if(agSemIA(c,g)&&!AUTO) agPedirIA(c,g);","||agSemIA(c,g))){ if(agSemIA(c,g)&&!AUTO){ agPedirIA(c,g); if(!agPodePedir(c,g)){ var mtA=agIAmotivo(c,g).replace(/: .*$/,''); foraT[mtA]=(foraT[mtA]||0)+1; return false; } }")
+# fila: na saída, texto fixo de computador antigo ou de antes não sai
+rep("      var psF=podeSair(c,sg,it.ctx||ctxDeSg(sg),{envio:true,msg:it.msg,pausaOk:!!it.pausaOk});",
+    "      var sgF=Object.assign({},sg0,{loja:l,mensagem:sg0.mensagem||it.msg,kit:it.kit||sg0.kit||''}); if(!sgF.redator&&it.extra&&it.extra.redator) sgF.redator=it.extra.redator; if(editadoPelaEquipe(sg0,it.msg)) sgF.editadoEquipe=true; if(agSemIA(c,sgF)){ await filaConcluir(l,id,it,'pulado','texto fixo (o agente novo só manda o texto da IA)'); return {a:'c'}; } /* v5.25.5 */\n      var psF=podeSair(c,sg,it.ctx||ctxDeSg(sg),{envio:true,msg:it.msg,pausaOk:!!it.pausaOk});")
+# pós-venda dos cartões: não aplicar a IA duas vezes
+rep("return sA&&pi.tipo==='posvenda'?rdAplicar(","return sA&&pi.tipo==='posvenda'&&sA.redator!=='ia'?rdAplicar(")
+open(p,'w').write(s); print('ok')

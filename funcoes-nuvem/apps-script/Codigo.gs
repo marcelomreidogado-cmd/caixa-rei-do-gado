@@ -664,7 +664,8 @@ function conferencia_() {
     if (ativas[l] && wd >= 2 && wd <= 6) {
       if (!v) prob.push(l + ': o envio automático não montou hoje (computador da loja fechado, sem relatório ou sem login).');
       else if (v.st === 'fora') prob.push(l + ': o envio automático não saiu (' + (v.motivo || '?') + ').');
-      else if (v.st === 'pronto' && cfgAE.max && (v.nDia != null ? v.nDia : v.n || 0) < cfgAE.max * 0.6) prob.push(l + ': o automático montou só ' + (v.nDia != null ? v.nDia : v.n || 0) + ' de ' + cfgAE.max + ' (' + (v.candDia != null ? v.candDia : v.cand || 0) + ' clientes prontos).');
+      else if (v.st === 'pronto' && cfgAE.max) { var nD = v.nDia != null ? v.nDia : v.n || 0, cD = v.candDia != null ? v.candDia : v.cand || 0; /* 22/12: com poucos clientes prontos (a loja já tinha mandado de manhã) não é falha; só quando ficou gente pronta de fora */
+        if (nD < cfgAE.max * 0.6 && nD < Math.min(cfgAE.max, cD) * 0.8) prob.push(l + ': o automático montou só ' + nD + ' de ' + cfgAE.max + ' (' + cD + ' clientes prontos' + (v.fora ? '; ficaram de fora: ' + String(v.fora).slice(0, 120) : '') + ').'); }
     }
     var semComp = n.auto - n.comp; if (semComp >= 5 && n.autoFixo > semComp * 0.2) prob.push(l + ': ' + n.autoFixo + ' de ' + semComp + ' automáticas saíram no texto fixo (a IA não escreveu)' + ((ia[l] || {}).dia === dia && ia[l].erro ? ' · erro: ' + ia[l].erro : '') + '.');
     if (n.falhas) prob.push(l + ': ' + n.falhas + ' mensagens falharam ou ficaram para conferir no WhatsApp.');
