@@ -1333,7 +1333,8 @@ function agendarSync(ms){ if(!syncAtivo()) return; clearTimeout(SY.timer); SY.ti
 function revSlot(){ var p=''; try{ p=localStorage.getItem('cesta_pcid')||''; if(!p){ p=Math.random().toString(36).slice(2,7); localStorage.setItem('cesta_pcid',p); } }catch(e){ p='x'; } return String(p).replace(/[.#$\[\]\/\s]/g,'_'); }
 function revPlano(o){ var r={}; Object.keys(o||{}).forEach(function(k){ var v=o[k]; if(v&&typeof v==='object') Object.keys(v).forEach(function(s2){ r[k+'/'+s2]=v[s2]; }); else r[k]=v; }); return r; }
 async function marcarRev(partes){ var rv=novaRev(), rp={}, sl=revSlot(); (partes||[]).forEach(function(k){ rp[k+'/'+sl]=rv; }); /* v5.12.5 economia de banda: diz QUAL parte mudou, para os outros computadores baixarem só ela */
-  if(Object.keys(rp).length){ await fb('PATCH','rev_p',rp); SY.revP=Object.assign({},SY.revP||{},rp); } await fb('PUT','rev',rv); SY.meuRev=rv; }
+  if(Object.keys(rp).length){ await fb('PATCH','rev_p',rp); SY.revP=Object.assign({},SY.revP||{},rp); } await fb('PUT','rev',rv); SY.meuRev=rv;
+  if((partes||[]).indexOf('imp')>=0) avisarMudanca({t:'imp'}); /* v5.25.3: relatório novo avisa os outros computadores na hora, mesmo com a aba atrás da tela */ }
 
 /* envia o que mudou neste computador */
 async function enviarPendentes(){
@@ -3476,6 +3477,7 @@ async function tratarEvento(e){ if(!e||e.pc===idAba()) return;
   else if(e.t==='crm'){ clearTimeout(AV.rTmr); AV.rTmr=setTimeout(function(){ AV.crmEm=Date.now(); crmLer(); },1500); }
   else if(e.t==='camp'){ clearTimeout(AV.kTmr); AV.kTmr=setTimeout(function(){ AV.campEm=Date.now(); campLer(); },1500); }
   else if(e.t==='usu'){ await carregarUsuarios(); render(); }
+  else if(e.t==='imp'){ clearTimeout(AV.iTmr); AV.iTmr=setTimeout(function(){ sincronizar(); },1500); }
   else if(e.t==='vinc'){ clearTimeout(AV.vTmr); AV.vTmr=setTimeout(function(){ sincronizar(); },1500); }
   else if(e.t==='entrada'){ nvAgendar(e.loja); }
   else if(e.t==='ped'||e.t==='op'){ await pdEvento(e); }
@@ -4962,7 +4964,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.25.2', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.25.3', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
@@ -8413,7 +8415,7 @@ Object.assign(window.__t,{aeFaixa:aeFaixa,EXT:EXT,extCandidato:extCandidato,extP
     setSync(syncAtivo()?'sync':'off');
     abrirDeepLink();
     if(syncAtivo()) sincronizar(true);
-    setInterval(function(){ if(document.visibilityState==='visible'&&(!avAoVivo()||(++AV.tick)%4===0)) sincronizar(); },POLL_MS); setTimeout(avLigar,3000); setInterval(avLigar,60000); setTimeout(entradaLer,8000); setInterval(function(){ entradaLer(); },2*60000); setTimeout(limparEventos,90000); setTimeout(rdLimparVelhos,95000); setInterval(function(){ uazLojas().forEach(function(l){ processarFila(l); }); },20000); setInterval(alertasEnviar,60000); setTimeout(alertasEnviar,30000); setTimeout(function(){ uazLojas().forEach(function(l){ processarFila(l); }); },12000); setTimeout(autoEnvioTick,15000); setInterval(autoEnvioTick,60000);
+    setInterval(function(){ if(document.visibilityState==='visible'){ if(!avAoVivo()||(++AV.tick)%4===0) sincronizar(); } else if((AV.htick=(AV.htick||0)+1)%20===0) sincronizar(); },POLL_MS); /* v5.25.3: aba atrás da tela confere a cada 10 min (só a revisão, leve) */ setTimeout(avLigar,3000); setInterval(avLigar,60000); setTimeout(entradaLer,8000); setInterval(function(){ entradaLer(); },2*60000); setTimeout(limparEventos,90000); setTimeout(rdLimparVelhos,95000); setInterval(function(){ uazLojas().forEach(function(l){ processarFila(l); }); },20000); setInterval(alertasEnviar,60000); setTimeout(alertasEnviar,30000); setTimeout(function(){ uazLojas().forEach(function(l){ processarFila(l); }); },12000); setTimeout(autoEnvioTick,15000); setInterval(autoEnvioTick,60000);
     window.addEventListener('focus',function(){ agendarSync(300); });
     window.addEventListener('online',function(){ agendarSync(300); });
     window.addEventListener('beforeunload',function(e){ if(UZ.lote&&!UZ.lote.fim){ e.preventDefault(); e.returnValue=''; } });
