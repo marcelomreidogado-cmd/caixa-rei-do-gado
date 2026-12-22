@@ -7387,13 +7387,23 @@ function reclamacaoDe(txt,antes){ var n=' '+rgNorm(String(txt||'').replace(/[^\w
   if(RE_RECL_RISO.test(n)) return null; var ctx=RE_RECL_CTX.test(n)||(!!antes&&RE_RECL_CTX.test(' '+rgNorm(String(antes).replace(/[^\wÀ-ÿ\s]/g,' '))+' ')); /* o produto pode estar na mensagem anterior do cliente */
   for(var i=0;i<RECL_TIPOS.length;i++){ var tp=RECL_TIPOS[i][0], m=RECL_TIPOS[i][2].exec(n); if(!m) continue; if(tp!=='atendimento'&&tp!=='cobranca'&&!ctx) continue; if(RE_RECL_NAO.test(n)) return null; if(tp!=='estragado'&&RE_RECL_ELOGIO.test(n)) return null; return {tipo:tp,nome:RECL_TIPOS[i][1],trecho:m[0].trim()}; } return null; }
 var RC={d:{},ok:false,SLA:30};
-async function reclCarregar(){ if(!syncAtivo()) return; try{ RC.d=(await fb('GET','reclam'))||{}; RC.ok=true; reclMudou(); }catch(e){ clearTimeout(RC.tmr); RC.tmr=setTimeout(reclCarregar,60000); } } /* sem conseguir ler, tenta de novo em 1 min */
+async function reclCarregar(){ if(!syncAtivo()) return; try{ RC.d=(await fb('GET','reclam'))||{}; RC.ok=true; reclMudou(); clearTimeout(RC.tAuto); RC.tAuto=setTimeout(reclAutoFechar,8000); }catch(e){ clearTimeout(RC.tmr); RC.tmr=setTimeout(reclCarregar,60000); } } /* sem conseguir ler, tenta de novo em 1 min */
 function reclMudou(){ S.vincVer=(S.vincVer||0)+1; RC.ver=(RC.ver||0)+1; var ab={}, n=0; Object.keys(RC.d).forEach(function(K){ var o=RC.d[K]||{}; Object.keys(o).forEach(function(id){ if(o[id]&&o[id].st==='aberto'){ ab[K]=1; n++; } }); }); RC.ab=ab; RC.nAb=n; } /* revisão: só a pausa muda (podeSair confere ao vivo); nada de recalcular o motor inteiro */
+/* v5.26 (decisão do Marcelo, 22/12): reclamação que a loja já respondeu fecha sozinha 3 dias depois da resposta, ou antes se o cliente comprou de novo depois da reclamação.
+   Acompanhamento vencido há 3 dias também sai da lista. Roda ao ler as reclamações e a cada 30 min, em qualquer computador (gravar duas vezes dá o mesmo resultado). */
+var RC_AUTO_DIAS=3;
+async function reclAutoFechar(){ clearTimeout(RC.tAuto); RC.tAuto=setTimeout(reclAutoFechar,30*60e3); if(!RC.ok||!syncAtivo()) return; var agora=Date.now(), h=hoje(), n=0;
+  var L=[]; Object.keys(RC.d).forEach(function(K){ reclCasos(K).forEach(function(x){ L.push(Object.assign({},x,{K:K})); }); }); for(var i=0;i<L.length;i++){ var x=L[i]; if(!x||!x.id) continue;
+    if(x.st==='aberto'&&x.resp&&x.resp.em){ var c=null; try{ c=clientePorK(x.K); }catch(e){} var dRec=String(x.em||'').slice(0,10);
+      var comprou=c&&(c.compras||[]).some(function(d){ return d&&d.data&&d.data>dRec; }), passou=agora-Date.parse(x.resp.em)>=RC_AUTO_DIAS*864e5;
+      if(comprou||passou){ await reclGravar(x.K,x.id,{st:'resolvido',fim:{em:new Date().toISOString(),por:'automático'},auto:comprou?'comprou de novo':'respondida há '+RC_AUTO_DIAS+' dias'}); n++; } }
+    else if(x.st==='resolvido'&&x.acompEm&&!x.acomp&&addDias(x.acompEm,RC_AUTO_DIAS)<=h){ await reclGravar(x.K,x.id,{acomp:{em:new Date().toISOString(),por:'automático'}}); n++; } }
+  if(n){ try{ avRender(); }catch(e){} } return n; }
 function reclCasos(K){ var o=RC.d[K]||{}; return Object.keys(o).map(function(id){ return Object.assign({id:id},o[id]); }).filter(function(x){ return x&&x.em; }).sort(function(a,b){ return a.em<b.em?1:-1; }); }
 function reclKs(c){ if(!c) return []; var K=histK(c), a=[K]; if(!c.avulso) (c.codAltArr||[]).forEach(function(x){ a.push('C_'+String(x).replace(/[.#$\[\]\/\s]/g,'_')); }); return a; }
 function reclAberta(c){ if(!RC.nAb||!c) return null; var ks=reclKs(c); for(var i=0;i<ks.length;i++){ if(!RC.ab[ks[i]]) continue; var a=reclCasos(ks[i]).filter(function(x){ return x.st==='aberto'; })[0]; if(a) return a; } return null; }
 function reclAcomp(c){ var ks=reclKs(c), h=hoje(); for(var i=0;i<ks.length;i++){ var a=reclCasos(ks[i]).filter(function(x){ return x.st==='resolvido'&&x.acompEm&&x.acompEm<=h&&!x.acomp; })[0]; if(a) return a; } return null; }
-function reclPausa(c){ if(!c||c.avulso) return null; var a=reclAberta(c); return a?{ate:'9999-12-31',por:'reclamação',motivo:'reclamação aberta ('+(a.tn||RECL_NOMES[a.tipo]||'')+') — volta a receber quando a loja marcar como resolvida',em:a.em}:null; }
+function reclPausa(c){ if(!c||c.avulso) return null; var a=reclAberta(c); return a?{ate:'9999-12-31',por:'reclamação',motivo:'reclamação aberta ('+(a.tn||RECL_NOMES[a.tipo]||'')+') — volta a receber quando a loja marcar como resolvida (ou sozinha 3 dias depois da resposta da loja)',em:a.em}:null; }
 async function reclGravar(K,id,p){ RC.d[K]=RC.d[K]||{}; RC.d[K][id]=Object.assign(RC.d[K][id]||{},p); reclMudou();
   if(syncAtivo()){ try{ await fb('PATCH','reclam/'+K+'/'+id,p); avisarMudanca({t:'reclam',K:K}); }catch(e){ toast('Não salvou a reclamação na nuvem. Confira a internet.','erro'); } } }
 function reclAbrir(c,m,r,por){ var K=histK(c), ab=reclAberta(c); if(ab) return ab; var ja=reclCasos(K).filter(function(x){ return x.msgEm===m.em; })[0]; if(ja) return null; /* a mesma mensagem não reabre um caso fechado */
@@ -8724,7 +8734,7 @@ document.addEventListener('input',function(e){ var t=e.target; if(!t||!t.classLi
   else if(t.id==='pdTaxa'){ t.dataset.man='1'; pdSomar(); }
   else if(t.id==='pdTotal'){ if(t.value.trim()) t.dataset.man='1'; else { delete t.dataset.man; } } });
 document.addEventListener('change',function(e){ var t=e.target; if(!t) return; if(t.id==='pdvista'){ S.pd=S.pd||{}; S.pd.v=t.value; render(); } else if(t.id==='pdModo') pdTaxaVer(); });
-if(window.AMB_TESTE) window.__cv={threadsConversa:threadsConversa,cvSemResposta:cvSemResposta,cvEstado:cvEstado,CV:CV,abrirThread:abrirThread,histK:histK,cvKey:cvKey,render:render};
+if(window.AMB_TESTE) window.__cv={reclAutoFechar:reclAutoFechar,RC:RC,threadsConversa:threadsConversa,cvSemResposta:cvSemResposta,cvEstado:cvEstado,CV:CV,abrirThread:abrirThread,histK:histK,cvKey:cvKey,render:render};
 if(window.AMB_TESTE) window.__pd={opAbrir:opAbrir,opFechar:opFechar,pdMudar:pdMudar,opEstado:opEstado,pdReenviar:pdReenviar,revVer:pdRevVer,pdSalvar:pdSalvar,pdAtencaoItens:pdAtencaoItens,respPreco:pdRespPreco,cortes:cortesNoTexto,PD:PD,OP:OP,opClasse:opClasse,pdNum:pdNum,pdTxtConf:pdTxtConf,pdPlacar:pdPlacar,pdLista:pdLista,opLista:opLista,opVerMsgs:opVerMsgs,pdCarregar:pdCarregar,pdEvento:pdEvento,pdSelo:pdSelo,pdAtrasado:pdAtrasado,pdQuandoTxt:pdQuandoTxt,pdDados:pdDados,pdBuscar:pdBuscar,pdQtdNum:pdQtdNum,pdTaxaSug:pdTaxaSug,pdPrecoDe:pdPrecoDe,pdTaxaLinha:pdTaxaLinha,pdPreco:pdPreco,telaPedidos:telaPedidos,pdBloco:pdBloco,papel:function(x){ return papelOferta(x); },histAdd:function(c,m){ return histAdd(c,m); },histK:function(c){ return histK(c); },opEstado:opEstado,pdSalvarForm:pdSalvarForm,pdAbrir:pdAbrir,opClasse:opClasse};
 /* <<< VENDA-NA-VEIA */
 /* >>> PORTEIRO (bloco) */
