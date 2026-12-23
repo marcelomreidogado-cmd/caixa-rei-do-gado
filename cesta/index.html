@@ -3898,7 +3898,7 @@ async function aeMontar(l,dia){ if(AE.iaEspera[l]&&Date.now()<AE.iaEspera[l]) re
     if(!q) fim={st:'fora',n:0,motivo:'depois das '+AE_ULTIMA_H+'h'};
     else if(!lista.length&&!listaH.length) fim={st:'pronto',n:0,cand:0,quando:q};
     else { var ctxDe={}; lista.concat(listaH).forEach(function(x){ ctxDe[x.c.chave]=x.ctx; });
-      var cobIA=null; try{ var ateR=Date.now()+AE_IA_MS, lsR=lista.slice(0,restoA?Math.ceil(restoA*1.2):limVagas(l)).concat(listaH.slice(0,Math.ceil(restoH*1.2))).map(function(x){ return x.c; }), itR=rdItensDe(lsR,function(c){ return ctxDe[c.chave]; }); await rdGerar(itR,{ate:ateR}); cobIA=aeCoberturaIA(itR); }catch(e){}
+      var cobIA=null; try{ var ateR=Date.now()+AE_IA_MS, lsR=lista.slice(0,restoA?Math.ceil(restoA*1.2):limVagas(l)).concat(listaH.slice(0,Math.ceil(restoH*1.2))).map(function(x){ return x.c; }), itR=rdItensDe(lsR,function(c){ return ctxDe[c.chave]; }); await rdGerar(itR,{ate:ateR}); cobIA=aeCoberturaIA(itR); /* v5.25.6 (Bingen 22/12: 4 de 12 sem texto): o que a Cesta recusou ao conferir (igual/parecido com outro cliente, mais de 200 letras) é pedido de novo NA HORA, antes de montar, também depois das 13h */ for(var rr=0;rr<2&&cobIA&&cobIA.pode>0&&cobIA.ok<cobIA.alvo&&Date.now()<ateR&&!rdPausado();rr++){ var nG=await rdGerar(itR,{ate:ateR}); cobIA=aeCoberturaIA(itR); if(!nG) break; } }catch(e){}
       /* v5.21 (Marcelo 14/12): a IA é a responsável pelas automáticas. Escreveu para menos da metade = não monta agora e tenta de novo (o texto fixo só entra depois das AE_IA_ATE_H, para não perder o dia) */
       var hIA=new Date().getHours()+new Date().getMinutes()/60, pausaIA=RD.pausa&&Date.now()<RD.pausa.ate?RD.pausa.ate:0, pausaLonga=pausaIA&&new Date(pausaIA).getHours()+new Date(pausaIA).getMinutes()/60>=AE_IA_ATE_H;
       if(cobIA&&cobIA.alvo>=3&&cobIA.ok<cobIA.alvo*AE_IA_MIN&&cobIA.ok+cobIA.pode>=cobIA.alvo*AE_IA_MIN&&!pausaLonga&&hIA<AE_IA_ATE_H){ /* revisão G1: só espera se a IA ainda pode escrever o que falta hoje; tenta de novo em 5 min (ou quando a pausa acabar), sem baixar a fila a cada minuto */
@@ -4971,7 +4971,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.25.5', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.25.6', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
