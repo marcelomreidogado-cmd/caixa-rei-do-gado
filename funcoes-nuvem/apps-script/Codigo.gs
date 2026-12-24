@@ -619,7 +619,7 @@ function corpoIA_(modelo, c) { var o = { model: modelo }; if (/haiku/.test(model
 function testarModelo_(m) { var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': prop_('ANTHROPIC_KEY'), 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(corpoIA_(m, { max_tokens: 20, system: 'Responda curto.', messages: [{ role: 'user', content: 'Diga ok' }] })) }); console.log('modelo', m); console.log('resposta', r.getResponseCode(), r.getContentText().slice(0, 400)); }
 
 // ======================= CONFERÊNCIA DIÁRIA (v5.22.5, 17/12/2026, aprovada pelo Marcelo) =======================
-// Roda sozinha todo dia às 18h45 (com os computadores das lojas ainda abertos para mandar o alerta) (gatilho de tempo criado por ligarConferencia()). Confere o dia do envio automático e da fila,
+// Roda sozinha todo dia às 19h10 (desde a v5.25.8; antes 18h45) e manda o resumo pelo WhatsApp sem precisar de computador aberto (gatilho de tempo criado por ligarConferencia()). Confere o dia do envio automático e da fila,
 // conserta na hora o que é seguro (fila presa de outro dia: cópia em backup_fila e depois apaga), grava o resumo em
 // conferencia/{dia} (aparece no Painel da Cesta) e manda alerta por WhatsApp ao Marcelo só quando há problema.
 // O Claude lê o mesmo resumo às 19h por doGet(?acao=conferencia&k=CHAVE) e corrige o código quando a falha é de programa.
@@ -630,11 +630,31 @@ function alertar_(assunto, corpo, chave) {
   try {
     var k = hoje_() + '_' + String(chave || assunto).replace(/[^A-Za-z0-9_]+/g, '_').slice(0, 80);
     if (fb_('get', 'alertas/' + k)) return;
-    fb_('put', 'alertas/' + k, { em: new Date().toISOString(), txt: (assunto + '\n' + corpo).slice(0, 900), k: k, st: 'novo', de: 'script' });
+    var txt = (assunto + '\n' + corpo).slice(0, 900), em = new Date().toISOString();
+    // v5.25.8 (Marcelo 24/12, "achar outra solução"): o próprio script manda pelo WhatsApp de uma loja ligada no envio pela nuvem,
+    // sem depender de computador aberto. Só se não conseguir, fica 'novo' e o computador da loja que estiver aberto manda (como antes).
+    fb_('put', 'alertas/' + k, { em: em, txt: txt, k: k, st: 'enviando', tEm: em, de: 'script' });
+    var z = alertaZap_('⚠️ Cesta Rei do Gado\n' + txt);
+    fb_('patch', 'alertas/' + k, z.ok ? { st: 'enviado', fim: new Date().toISOString(), por: 'script ' + z.loja } : { st: 'novo', erro: String(z.erro || '').slice(0, 120) });
   } catch (e) { console.error('alerta', e && e.message); }
 }
+// Número do Marcelo (o mesmo da Cesta, ALERTA_NUM_PADRAO); troca pela propriedade ALERTA_NUM, se um dia mudar.
+var ALERTA_NUM = '5524992745517';
+function alertaZap_(txt) {
+  var pr = PropertiesService.getScriptProperties(), num = String(pr.getProperty('ALERTA_NUM') || ALERTA_NUM).replace(/\D/g, ''), ult = 'nenhuma loja com o envio pela nuvem';
+  for (var i = 0; i < LOJAS.length; i++) { var l = LOJAS[i], cfg = null; // Coronel primeiro, como na Cesta (agnAlertaInst)
+    try { cfg = JSON.parse(pr.getProperty(nveProp_('P', l)) || 'null'); } catch (e) { cfg = null; }
+    if (!cfg || cfg.sim || !cfg.url || !cfg.tok) continue;
+    try { var st = nveUaz_(cfg, 'get', '/instance/status'); if (st.cod !== 200 || !nveConectado_(st.j)) { ult = l + ' desconectada'; continue; } // WhatsApp da loja caído: tenta a próxima
+      var r = nveUaz_(cfg, 'post', '/send/text', { number: num, text: txt, delay: 800, linkPreview: false, track_source: 'cesta-rei-do-gado-alerta' });
+      if (r.cod >= 200 && r.cod < 300) return { ok: true, loja: l }; ult = l + ' respondeu ' + r.cod; } catch (e) { ult = l + ': ' + (e && e.message); }
+  }
+  return { ok: false, erro: ult };
+}
+var LOJA_FECHADA_ = ['12-25', '01-01']; // v5.25.8: lojas fechadas (Natal e Ano-Novo): a conferência não cobra automático nem relatório
 function conferencia_() {
   var dia = hoje_(), agora = new Date(), prob = [], fez = [], num = { lojas: {} };
+  if (LOJA_FECHADA_.indexOf(dia.slice(5)) >= 0) { var rf = { dia: dia, em: agora.toISOString(), ok: true, problemas: [], consertado: [], numeros: { fechado: true } }; fb_('put', 'conferencia/' + dia, rf); return rf; }
   var ae = fb_('get', 'auto_envio') || {}, ia = fb_('get', 'auto_envio_ia') || {}, cont = fb_('get', 'fila_cont') || {};
   var cfgAE = {}; try { cfgAE = JSON.parse(((fb_('get', 'config/autoEnvio') || {}).v) || '{}'); } catch (e) { }
   var ativas = cfgAE.lojas22 || cfgAE.lojas21 || cfgAE.lojas20 || cfgAE.ativas || cfgAE.lojas || {}, wd = new Date(dia + 'T12:00:00-03:00').getDay();
@@ -648,6 +668,7 @@ function conferencia_() {
     var corpos = {};
     Object.keys(ff).forEach(function (k) { var x = ff[k] || {}, e = x.extra || {};
       if (x.st === 'enviado') { n.enviadas++; if (x.auto) { n.auto++; if (e.redGrupo === 'comp') n.comp++; else if (e.redator === 'ia') n.autoIA++; else n.autoFixo++; }
+        if (x.auto && diaErrado_(x.msg, wd)) { n.diaErrado = (n.diaErrado || 0) + 1; }
         var corpo = String(x.msg || '').split('\n')[0].replace(/^(Bom dia|Boa tarde|Boa noite)[^!?.]*[!?.]\s*/i, '').replace(/[\uD800-\uDFFF]/g, '').trim(); if (corpo) corpos[corpo] = (corpos[corpo] || 0) + 1; }
       else if (x.st === 'pulado' || x.st === 'expirado' || x.st === 'cancelado') { n.puladas++; var mo = String(x.info || x.st).replace(/\d{2}\/\d{2}(\/\d{4})?/g, 'dd/mm').replace(/"[^"]*"/g, '"…"').slice(0, 70); n.motivos[mo] = (n.motivos[mo] || 0) + 1; }
       else if (x.st === 'falhou' || x.st === 'verificar') n.falhas++; });
@@ -669,6 +690,7 @@ function conferencia_() {
     }
     var semComp = n.auto - n.comp; if (semComp >= 5 && n.autoFixo > semComp * 0.2) prob.push(l + ': ' + n.autoFixo + ' de ' + semComp + ' automáticas saíram no texto fixo (a IA não escreveu)' + ((ia[l] || {}).dia === dia && ia[l].erro ? ' · erro: ' + ia[l].erro : '') + '.');
     if (n.falhas) prob.push(l + ': ' + n.falhas + ' mensagens falharam ou ficaram para conferir no WhatsApp.');
+    if (n.diaErrado) prob.push(l + ': ' + n.diaErrado + ' automática(s) citaram outro dia da semana (hoje é ' + DIAS_SEM_[wd] + ').');
     if (n.repetidas.length) prob.push(l + ': texto repetido 5 vezes ou mais hoje: ' + n.repetidas[0]);
     n.motivos = Object.keys(n.motivos).map(function (k) { return [k, n.motivos[k]]; }); // o banco não aceita '.', '/', '#', '$', '[' e ']' em nome de campo: vai como lista
     num.lojas[l] = n;
@@ -679,17 +701,29 @@ function conferencia_() {
   if (vs.length > 1) prob.push('Há computador aberto hoje numa versão antiga da Cesta (' + vs.slice(0, -1).join(', ') + '): recarregue a página nesse computador.');
   var res = { dia: dia, em: agora.toISOString(), ok: !prob.length, problemas: prob, consertado: fez, numeros: num };
   fb_('put', 'conferencia/' + dia, res);
-  if (prob.length || fez.length) alertar_('Conferência do dia ' + dia.split('-').reverse().join('/') + (prob.length ? ': ' + prob.length + ' problema(s)' : ': consertado sozinho'),
-    (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).', 'conferencia');
+  // v5.25.8 (24/12): o resumo vai TODO dia de loja aberta (seg a sáb), também quando está tudo certo, para o Marcelo saber que a conferência rodou
+  // (22 e 23/12 ela dependia do Mac e ninguém soube de nada). Domingo e dia sem nenhum envio, só se houver problema.
+  var tot = 0, linhas = LOJAS.map(function (l) { var n = num.lojas[l] || {}; tot += n.enviadas || 0; return nomeLoja_(l) + ': ' + (n.enviadas || 0) + ' enviadas (' + (n.auto || 0) + ' automáticas, ' + (n.autoFixo || 0) + ' no texto fixo), ' + (n.puladas || 0) + ' puladas' + (n.falhas ? ', ' + n.falhas + ' com falha' : ''); });
+  if (prob.length || fez.length || (wd >= 1 && wd <= 6 && tot)) alertar_('Conferência do dia ' + dia.split('-').reverse().join('/') + (prob.length ? ': ' + prob.length + ' problema(s)' : fez.length ? ': consertado sozinho' : ': tudo certo'),
+    linhas.join('\n') + '\n\n' + (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).', 'conferencia');
   return res;
 }
+var DIAS_SEM_ = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+function nomeLoja_(l) { return { CORONEL: 'Coronel', CORREAS: 'Correas', BINGEN: 'Bingen' }[l] || l; }
+// texto que deseja/marca um dia da semana diferente de hoje ("excelente quinta-feira" numa quarta, "nesta sexta" no sábado). "fim de semana" não conta.
+function diaErrado_(msg, wd) {
+  var t = String(msg || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), nomes = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+  for (var i = 0; i < 7; i++) { if (i === wd) continue; var d = nomes[i];
+    if (new RegExp('\\b' + d + '-feira\\b').test(t) || new RegExp('\\b(excelente|otima|otimo|boa|bom|feliz|linda|lindo|nesta|neste|desta|deste|hoje e|hoje eh)\\s+' + d + '\\b').test(t)) return true; }
+  return false;
+}
 function conferenciaDiaria() { try { var r = conferencia_(); console.log(JSON.stringify(r).slice(0, 4000)); } catch (e) { console.error('conferência', e && e.message); alertar_('Conferência do dia falhou', String(e && e.message), 'conferencia_falhou'); } }
-// rodar UMA vez pelo editor: cria o gatilho das 18h45 (apaga os antigos desta função antes) e a chave de leitura do resumo
+// rodar UMA vez pelo editor: cria o gatilho das 19h10 (apaga os antigos desta função antes) e a chave de leitura do resumo
 function ligarConferencia() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'conferenciaDiaria') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('conferenciaDiaria').timeBased().atHour(18).nearMinute(45).everyDays(1).inTimezone('America/Sao_Paulo').create();
+  ScriptApp.newTrigger('conferenciaDiaria').timeBased().atHour(19).nearMinute(10).everyDays(1).inTimezone('America/Sao_Paulo').create(); // v5.25.8: 19h10, depois do fim da janela de envio
   var pr = PropertiesService.getScriptProperties(); if (!pr.getProperty('CONF_CHAVE')) pr.setProperty('CONF_CHAVE', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
-  console.log('conferência ligada às 18h45 · chave de leitura:', pr.getProperty('CONF_CHAVE'));
+  console.log('conferência ligada às 19h10 · chave de leitura:', pr.getProperty('CONF_CHAVE'));
 }
 
 // ===================== v5.25.0 (Marcelo 21/12/2026): ENVIO DA FILA PELA NUVEM =====================
