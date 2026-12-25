@@ -2962,7 +2962,7 @@ async function entradaLer(so){ if(NV.rodando||!S.model||!syncAtivo()) return; NV
           if(!daLoja&&Date.parse(it.em||0)>ate){ if(k<maior) maior=k; continue; } /* deixa para o computador da loja; volta a olhar na próxima */
           if(!(await nvPegar(l,k))) continue;
           var d=null; try{ d=typeof it.ev==='string'?JSON.parse(it.ev):it.ev; }catch(e){}
-          if(it.cv&&it.cv.K&&it.cv.id){ try{ var hcK=HI.cache[it.cv.K]=HI.cache[it.cv.K]||{}; if(!hcK[it.cv.id]){ var hv=await fb('GET','hist/'+it.cv.K+'/'+it.cv.id); if(hv) hcK[it.cv.id]=hv; } }catch(e){} } /* v5.26: o Google já gravou; traz a versão dele (pode ter a transcrição) para não gravar por cima */
+          if(it.cv&&it.cv.K&&it.cv.id){ try{ var hcK=HI.cache[it.cv.K]=HI.cache[it.cv.K]||{}, hv=await fb('GET','hist/'+it.cv.K+'/'+it.cv.id); if(hv&&(!hcK[it.cv.id]||!hv.g)) hcK[it.cv.id]=hv; }catch(e){} } /* v5.26: o Google já gravou; traz a versão dele (pode ter a transcrição) para não gravar por cima */
           if(d) try{ rtMensagem(l,d,'nuvem'); NV.n++; }catch(e){ NV.erro=String(e&&e.message||e).slice(0,120); }
           try{ await fb('PATCH','entrada/'+l+'/'+k+'/p',{ok:1}); }catch(e){} }
         if(maior>cur) nvCursor(l,maior); }
@@ -2979,20 +2979,22 @@ function nvAgendar(l){ if(l&&uazLeitura(l)){ clearTimeout(NV.tL); NV.tL=setTimeo
 /* v5.26 (25/12/2026): índice número→cliente em tel_idx/{número} = chave do histórico ('#' = WhatsApp de loja). O Google usa para pôr cada
    mensagem na conversa com todas as Cestas fechadas. Só grava o que mudou; quem publica é o computador com as vendas mais novas
    (ou o mesmo de antes); os outros só conferem o resumo (tel_idx_meta) — nada de ler o nó inteiro de tempos em tempos. */
-var TI={h:'',em:0,rodando:false};
+var TI={m:null,em:0,rodando:false};
 function telIdxMontar(){ var o={}; if(!S.model) return o; S.model.lista.forEach(function(c){ if(!c||c.avulso) return; var w=foneWa(c.celular); if(!w) return; var K=histK(c); digitosVariantes(w).forEach(function(x){ if(x) o[x]=K; }); });
   var lj=numerosLojas(); Object.keys(lj).forEach(function(x){ if(/^55\d{10,11}$/.test(x)) o[x]='#'; }); return o; }
-async function telIdxPublicar(){ if(TI.rodando||!S.model||!syncAtivo()) return; TI.rodando=true;
+function telIdxUltImp(){ var u=0; (S.imports||[]).forEach(function(im){ var n=+((/(\d{12,14})/.exec(String(im&&im.id||''))||[])[1])||0; if(n>u) u=n; }); return u; }
+async function telIdxPublicar(){ if(TI.rodando||!S.model||!syncAtivo()) return; if(TI.m===S.model&&Date.now()-TI.em<6*3600e3) return; TI.rodando=true;
   try{ var o=telIdxMontar(), ks=Object.keys(o).sort(); if(ks.length<10) return; var h=String(hashN(ks.map(function(k){ return k+'='+o[k]; }).join('|')));
-    if(h===TI.h&&Date.now()-TI.em<6*3600e3) return;
-    var meta=(await fb('GET','tel_idx_meta'))||{}, ate=String(S.model.refData||''), eu=S.sync.computador||idAba(), novo=Date.now()-Date.parse(meta.em||0)<24*3600e3;
-    TI.h=h; TI.em=Date.now();
-    if(meta.h===h) return;
-    if(novo&&meta.pc&&meta.pc!==eu&&(ate<String(meta.ate||'')||ate===String(meta.ate||''))) return; /* outro computador com as mesmas vendas (ou mais novas) já publicou hoje */
-    var rem=(await fb('GET','tel_idx'))||{}, p={}, n=0, enviar=async function(){ if(n){ await fb('PATCH','tel_idx',p); p={}; n=0; } };
+    var meta=(await fb('GET','tel_idx_meta'))||{}, ate=String(S.model.refData||''), eu=S.sync.computador||idAba(), novo=Date.now()-Date.parse(meta.em||0)<24*3600e3, ui=telIdxUltImp();
+    TI.m=S.model; TI.em=Date.now();
+    if(meta.h===h){ if(Date.parse(meta.em||0)<ui) await fb('PATCH','tel_idx_meta',{em:new Date().toISOString()}); return; } /* mesmo índice: só diz ao Google que já vale para o relatório novo */
+    if(novo&&meta.pc&&meta.pc!==eu&&ate<=String(meta.ate||'')) return; /* outro computador com as mesmas vendas (ou mais novas) já publicou hoje */
+    var loc=null; try{ loc=JSON.parse(localStorage.getItem('cesta_telidx')||'null'); }catch(e){} var rem=loc&&loc.h&&loc.h===meta.h&&loc.o?loc.o:((await fb('GET','tel_idx'))||{}); /* fui eu que publiquei por último: compara com a cópia daqui, sem baixar o índice */
+    var p={}, n=0, enviar=async function(){ if(n){ await fb('PATCH','tel_idx',p); p={}; n=0; } };
     for(var i=0;i<ks.length;i++){ var k=ks[i]; if(rem[k]!==o[k]){ p[k]=o[k]; n++; if(n>=500) await enviar(); } } await enviar(); /* não apaga número que saiu: no máximo aponta para um histórico que continua existindo */
-    await fb('PUT','tel_idx_meta',{h:h,ate:ate,n:ks.length,pc:eu,em:new Date().toISOString(),v:VERSAO_CESTA}); }
-  catch(e){ TI.h=''; } finally{ TI.rodando=false; } }
+    var tudo=Object.assign({},rem,o);
+    await fb('PUT','tel_idx_meta',{h:h,ate:ate,n:ks.length,pc:eu,em:new Date().toISOString(),v:VERSAO_CESTA}); try{ localStorage.setItem('cesta_telidx',JSON.stringify({h:h,o:tudo})); }catch(e){} }
+  catch(e){ TI.m=null; } finally{ TI.rodando=false; } }
 function nvChave(){ var a=new Uint8Array(20); crypto.getRandomValues(a); return Array.prototype.map.call(a,function(x){ return ('0'+x.toString(16)).slice(-2); }).join(''); }
 function nvLista(j){ var a=Array.isArray(j)?j:(j&&Array.isArray(j.webhooks)?j.webhooks:(j&&typeof j.url==='string'?[j]:null)); return a?a.filter(function(w){ return w&&w.url; }):null; }
 async function ligarNuvem(l){ var inf=$('[data-nvinfo="'+l+'"]'), diz=function(h){ if(inf) inf.innerHTML=h; };
@@ -8460,7 +8462,7 @@ Object.assign(window.__t,{aeFaixa:aeFaixa,EXT:EXT,extCandidato:extCandidato,extP
     abrirDeepLink();
     if(syncAtivo()) sincronizar(true);
     setInterval(function(){ if(document.visibilityState==='visible'){ if(!avAoVivo()||(++AV.tick)%4===0) sincronizar(); } else if((AV.htick=(AV.htick||0)+1)%20===0) sincronizar(); },POLL_MS); /* v5.25.3: aba atrás da tela confere a cada 10 min (só a revisão, leve) */ setTimeout(avLigar,3000); setInterval(avLigar,60000); setTimeout(entradaLer,8000); setInterval(function(){ entradaLer(); },2*60000); setTimeout(limparEventos,90000); setTimeout(rdLimparVelhos,95000); setInterval(function(){ uazLojas().forEach(function(l){ processarFila(l); }); },20000); setInterval(alertasEnviar,60000); setTimeout(alertasEnviar,30000); setTimeout(function(){ uazLojas().forEach(function(l){ processarFila(l); }); },12000); setTimeout(autoEnvioTick,15000); setInterval(autoEnvioTick,60000);
-    setTimeout(telIdxPublicar,90000); setInterval(telIdxPublicar,30*60000); /* v5.26: índice número→cliente para a conversa na nuvem */
+    setTimeout(telIdxPublicar,60000); setInterval(telIdxPublicar,3*60000); /* só refaz quando a base muda (relatório novo) */ /* v5.26: índice número→cliente para a conversa na nuvem */
     window.addEventListener('focus',function(){ agendarSync(300); });
     window.addEventListener('online',function(){ agendarSync(300); });
     window.addEventListener('beforeunload',function(e){ if(UZ.lote&&!UZ.lote.fim){ e.preventDefault(); e.returnValue=''; } });
