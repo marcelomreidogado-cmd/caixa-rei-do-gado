@@ -901,3 +901,78 @@ function testarEnvioNuvem() { NVE_RAIZES.forEach(function (r) { console.log(r ==
 function desligarEnvioNuvem() { var pr = PropertiesService.getScriptProperties(), ag = new Date().toISOString();
   NVE_RAIZES.forEach(function (r) { var up = {}; LOJAS.forEach(function (l) { if (pr.getProperty(nveProp_(r, l))) { pr.deleteProperty(nveProp_(r, l)); up['envio_nuvem/cfg/' + l] = { on: false, em: ag, por: 'editor' }; } }); if (Object.keys(up).length) fb_('patch', nveRaiz_(r).replace(/\/$/, ''), up); });
   nveGatilho_(false); console.log('envio pela nuvem desligado'); }
+
+// ===================== TRANSCRIÇÃO DOS ÁUDIOS NA NUVEM (trn, 25/12/2026) =====================
+// Áudio de cliente entra em audio_fila/{LOJA}/{histId} = {K, mid, em} (gravado pelo webhook e pela Cesta).
+// A cada 5 min: baixa o áudio na Uazapi (token da loja, o mesmo do envio pela nuvem), transcreve no Gemini
+// (chave na propriedade GEMINI_KEY), troca o texto em hist/{K}/{histId} por "🎤 …" (tr:1) e marca apr_fila/{K}
+// para a Cesta aprender recusas, preferências e tom. Sem computador aberto. Ligar: ligarTranscricaoNuvem() no editor.
+// Emergência: desligarTranscricaoNuvem(). Modelo: propriedade TRN_MODELO (padrão abaixo).
+var TRN_MODELOS = ['gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'], TRN_MAX = 12, TRN_PRAZO_MS = 240000, TRN_DIAS = 30;
+var TRN_PROMPT = 'Transcreva este áudio de WhatsApp de um cliente de açougue, em português do Brasil, exatamente como foi falado. ' +
+  'Responda só com a transcrição, sem aspas, sem comentários e sem descrever sons. Se não houver fala, responda apenas: (áudio sem fala)';
+function trnModelos_() { var m = prop_('TRN_MODELO'); return m ? [m].concat(TRN_MODELOS.filter(function (x) { return x !== m; })) : TRN_MODELOS; }
+function transcreverNuvem() {
+  var chave = prop_('GEMINI_KEY'); if (!chave) return;
+  var cache = CacheService.getScriptCache(); if (cache.get('trn_rodando')) return; cache.put('trn_rodando', '1', 290); // outra rodada ainda está transcrevendo (sem a trava do Google: essa é da IA)
+  try { var t0 = Date.now(), feitos = 0;
+    NVE_RAIZES.forEach(function (r) { if (Date.now() - t0 > TRN_PRAZO_MS) return; var raiz = nveRaiz_(r);
+      try { var fila = fb_('get', raiz + 'audio_fila') || {}, ls = Object.keys(fila);
+        if (r === 'P') fb_('put', 'audio_nuvem/bat', { em: new Date().toISOString(), fila: ls.reduce(function (s, l) { return s + Object.keys(fila[l] || {}).length; }, 0) });
+        ls.forEach(function (l) { Object.keys(fila[l] || {}).sort(function (a, b) { return String(fila[l][a].em) < String(fila[l][b].em) ? -1 : 1; }).forEach(function (hid) {
+          if (feitos >= TRN_MAX || Date.now() - t0 > TRN_PRAZO_MS) return; feitos++;
+          try { trnUm_(r, l, hid, fila[l][hid] || {}, chave); } catch (e) { console.error('transcreverNuvem', r, l, hid, e && e.message); } }); });
+      } catch (e) { console.error('transcreverNuvem', r, e && e.message); } });
+  } finally { cache.remove('trn_rodando'); } }
+function trnUm_(r, l, hid, it, chave) {
+  var raiz = nveRaiz_(r), K = String(it.K || ''), ag = new Date().toISOString(), up = {}, filaCam = 'audio_fila/' + l + '/' + hid;
+  if (!/^[A-Za-z0-9_~-]{1,120}$/.test(K) || !/^[A-Za-z0-9:_~-]{1,120}$/.test(hid)) { up[filaCam] = null; return trnGravar_(raiz, up); }
+  var m = fb_('get', raiz + 'hist/' + K + '/' + hid);
+  if (!m || m.tr || m.de !== 'c') { up[filaCam] = null; return trnGravar_(raiz, up); } // já transcrito (no computador ou antes) ou apagado
+  var velho = Date.now() - Date.parse(m.em || it.em || 0) > TRN_DIAS * 864e5;
+  var cfg = null; try { cfg = JSON.parse(PropertiesService.getScriptProperties().getProperty(nveProp_(r, l)) || 'null'); } catch (e) { cfg = null; }
+  if (!cfg || !cfg.url || !cfg.tok) return; // loja sem token na nuvem: fica na fila (o computador da loja transcreve)
+  var res = velho ? { sem: true } : trnBaixar_(cfg, it.mid || m.mid || hid), txt = '', tr = 1;
+  if (res.sem) { txt = '🎤 (áudio antigo — o arquivo não está mais na Uazapi)'; tr = -1; }
+  else if (res.erro) { var n = (it.n || 0) + 1; if (n < 3) { up[filaCam + '/n'] = n; return trnGravar_(raiz, up); } txt = '🎤 (áudio — não foi possível transcrever; ouça no celular da loja)'; tr = -1; }
+  else { var t = trnGemini_(chave, res.b64, res.mime); if (t == null) { var n2 = (it.n || 0) + 1; if (n2 < 3) { up[filaCam + '/n'] = n2; return trnGravar_(raiz, up); } txt = '🎤 (áudio — não foi possível transcrever; ouça no celular da loja)'; tr = -1; } else txt = '🎤 ' + (t || '(áudio sem fala)'); }
+  var hc = 'hist/' + K + '/' + hid + '/'; up[hc + 'txt'] = txt; up[hc + 'mt'] = 'audio'; up[hc + 'tr'] = tr; up[hc + 'trn'] = 'nuvem'; if (res.dur) up[hc + 'dur'] = res.dur;
+  up[filaCam] = null; if (tr === 1) up['apr_fila/' + K] = ag;
+  var ck = K + '~' + (m.loja || l); try { var cv = fb_('get', raiz + 'conv/' + ck); if (cv && cv.u === m.em && /^\[audio\]/.test(String(cv.ut || ''))) up['conv/' + ck + '/ut'] = txt.replace(/\s+/g, ' ').slice(0, 90); } catch (e) {}
+  var k0 = chaveTempo_(); up['eventos/' + k0] = { t: 'hist', K: K, ids: [hid], pc: 'nuvem', em: ag };
+  if (up['conv/' + ck + '/ut']) up['eventos/' + chaveTempo_()] = { t: 'conv', ks: [ck], pc: 'nuvem', em: ag };
+  trnGravar_(raiz, up); }
+function trnGravar_(raiz, up) { if (Object.keys(up).length) fb_('patch', raiz.replace(/\/$/, ''), up); }
+// baixa o áudio na Uazapi: {b64, mime} | {sem:true} (404, não existe mais) | {erro}
+function trnBaixar_(cfg, mid) {
+  var x = nveUaz_(cfg, 'post', '/message/download', { id: mid, return_base64: true, return_link: true, generate_mp3: false }), j = x.j || {};
+  if (x.cod === 404 || /not found/i.test(x.txt)) return { sem: true };
+  if (x.cod >= 300) return { erro: 'uazapi ' + x.cod };
+  var mime = String(j.mimetype || j.mimeType || (j.file && j.file.mimetype) || 'audio/ogg').split(';')[0].trim() || 'audio/ogg';
+  var b64 = j.base64Data || j.base64 || j.data || (j.file && j.file.base64);
+  if (b64) return { b64: String(b64).replace(/^data:[^,]+,/, ''), mime: mime };
+  var url = j.fileURL || j.fileUrl || j.url || j.link;
+  if (url) { var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); if (r.getResponseCode() === 404) return { sem: true }; if (r.getResponseCode() >= 300) return { erro: 'arquivo ' + r.getResponseCode() };
+    var bl = r.getBlob(); return { b64: Utilities.base64Encode(bl.getBytes()), mime: String(bl.getContentType() || mime).split(';')[0] }; }
+  return { sem: true }; }
+// texto transcrito ('' = sem fala) ou null se nenhum modelo respondeu
+function trnGemini_(chave, b64, mime) { var ms = trnModelos_();
+  for (var i = 0; i < ms.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + ms[i] + ':generateContent', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': chave },
+      payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: TRN_PROMPT }, { inline_data: { mime_type: mime, data: b64 } }] }], generationConfig: { temperature: 0, maxOutputTokens: 1024 } }) });
+    var c = r.getResponseCode(), j = null; try { j = JSON.parse(r.getContentText() || 'null'); } catch (e) { j = null; }
+    if (c < 300 && j && j.candidates && j.candidates[0]) { var p = ((j.candidates[0].content || {}).parts || []).map(function (x) { return x.text || ''; }).join(' ').replace(/\s+/g, ' ').trim();
+      if (/^\(?áudio sem fala\)?$/i.test(p)) return ''; return p.replace(/^["“]|["”]$/g, '').slice(0, 1500); }
+    console.warn('gemini', ms[i], c, String(r.getContentText() || '').slice(0, 200)); }
+  return null; }
+function trnGatilho_(on) { var ts = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'transcreverNuvem'; });
+  if (on && !ts.length) ScriptApp.newTrigger('transcreverNuvem').timeBased().everyMinutes(5).create();
+  if (!on) ts.forEach(function (t) { ScriptApp.deleteTrigger(t); }); }
+// no editor, depois de gravar GEMINI_KEY nas propriedades do script
+function ligarTranscricaoNuvem() { if (!prop_('GEMINI_KEY')) { console.log('falta a propriedade GEMINI_KEY'); return; } trnGatilho_(true); fb_('patch', 'audio_nuvem', { on: true, em: new Date().toISOString() }); console.log('transcrição pela nuvem ligada (a cada 5 min)'); }
+function desligarTranscricaoNuvem() { trnGatilho_(false); fb_('patch', 'audio_nuvem', { on: false, em: new Date().toISOString() }); console.log('transcrição pela nuvem desligada (os computadores das lojas voltam a transcrever)'); }
+// no editor: confere a chave e o modelo sem áudio de cliente (pergunta de texto curta)
+function testarTranscricao() { var chave = prop_('GEMINI_KEY'); console.log('chave:', chave ? 'ok' : 'FALTA GEMINI_KEY'); if (!chave) return;
+  trnModelos_().forEach(function (m) { var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': chave }, payload: JSON.stringify({ contents: [{ parts: [{ text: 'Responda só: ok' }] }] }) });
+    console.log(m, r.getResponseCode(), String(r.getContentText() || '').slice(0, 160)); });
+  console.log('gatilho:', ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'transcreverNuvem'; }) ? 'ligado' : 'desligado'); try { var f = fb_('get', 'audio_fila') || {}; console.log('fila agora:', Object.keys(f).map(function (l) { return l + ' ' + Object.keys(f[l] || {}).length; }).join(', ') || 'vazia'); } catch (e) {} }
