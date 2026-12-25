@@ -64,6 +64,22 @@ const cfgP=JSON.stringify({url:'https://reidogado.uazapi.com',tok:'TOKCOR'});
   const r2=G.sb.doGet({parameter:{acao:'conferencia',k:'errada',dia:'2026-12-24'}}); ck(r2.t==='não','7b: chave errada recusa');
   const r3=JSON.parse(G.sb.doGet({parameter:{acao:'conferencia',k:'c'.repeat(64),dia:'2026-12-20'}}).t); ck(r3.vazio&&r3.whatsapp.st==='nao_criado','7b: dia sem nada '+JSON.stringify(r3)); }
 
+// 7c) doGet ?acao=saude: contagens das conversas pela nuvem, aprendizado e áudios, sem texto nem telefone
+{ const t0=Date.parse('2026-12-26T13:00:00Z'), kk=t=>{ let x=t.toString(36); while(x.length<9) x='0'+x; return x+'abcd'; };
+  const {F,G}=cenario('2026-12-26T13:00:00Z',(F,G)=>{ G.props['CONF_CHAVE']='c'.repeat(64);
+    put(F,'tel_idx_meta',{h:'x',ate:'2026-12-24',n:900,pc:'p1',em:'2026-12-26T12:00:00Z',v:'5.26.1'});
+    put(F,'computadores',{p1:{versao:'5.26.1',em:'2026-12-26T12:50:00Z',dados:{ate:'2026-12-24'},quedas:{a:1}},velho:{versao:'5.20',em:'2026-12-01T10:00:00Z'}});
+    put(F,'perfil_meta/apr',{em:'2026-12-26T12:30:00Z',n:5}); put(F,'apr_vist',{a:1,b:1,c:1});
+    const e={}; e[kk(t0-7*3600e3)]={em:'2026-12-26T06:00:00Z',ev:'{"segredo":"5524999999999"}'}; e[kk(t0-3600e3)]={em:'2026-12-26T12:00:00Z',ev:'{"segredo":"5524999999999"}',cv:{K:'C_1',id:'m1'},p:{ok:true}}; e[kk(t0-600e3)]={em:'2026-12-26T12:50:00Z',ev:'{}'};
+    put(F,'entrada/CORONEL',e); put(F,'conv/C_1~CORONEL',{u:'2026-12-26T12:00:00Z'}); put(F,'hist/C_1/m1',{g:1,txt:'oi'}); put(F,'audio_fila/CORREAS',{a1:{K:'C_2',em:'2026-12-26T11:00:00Z'}}); });
+  const j=JSON.parse(G.sb.doGet({parameter:{acao:'saude',k:'c'.repeat(64)}}).t); const c=j.lojas&&j.lojas.CORONEL||{};
+  ck(c.total===2&&c.comCv===1&&c.pOk===1&&c.semP===1&&c.convU6h===1&&c.histG1===1,'7c: Coronel '+JSON.stringify(c));
+  ck(j.lojas.CORREAS.fila===1&&j.lojas.CORREAS.filaVelho==='2026-12-26T11:00:00Z','7c: fila de áudios');
+  ck(j.computadores.length===1&&j.computadores[0].versao==='5.26.1'&&j.computadores[0].ate==='2026-12-24'&&!('quedas' in j.computadores[0]),'7c: computadores das 24 h');
+  ck(j.apr_vist===3&&j.apr.n===5&&j.tel_idx_meta.n===900,'7c: aprendizado e índice');
+  ck(!/segredo|5524999/.test(JSON.stringify(j))&&!/"oi"/.test(JSON.stringify(j)),'7c: sem telefone nem texto');
+  ck(G.sb.doGet({parameter:{acao:'saude',k:'x'}}).t==='não','7c: chave errada recusa'); }
+
 // 8) diaErrado_ direto
 const de=(m,wd)=>GS.criar(FF.criar(),{}).sb.diaErrado_(m,wd);
 ck(de('Excelente quinta-feira!',3)===true,'8: quinta numa quarta'); ck(de('Excelente quinta-feira!',4)===false,'8: quinta na quinta');
