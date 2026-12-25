@@ -52,7 +52,8 @@ function doPost(e) {
     var id = chaveTempo_(), agora = new Date().toISOString(), up = {};
     up['entrada/' + loja + '/' + id] = { em: agora, ev: txt };
     up['eventos/' + chaveTempo_()] = { t: 'entrada', loja: loja, id: id, pc: 'nuvem', em: agora };
-    fb_('patch', '', up);
+    fb_('patch', '', up); // a entrada (o que a Cesta aberta lê) vai primeiro e sozinha, como antes
+    try { cvGravar_(loja, b, id, agora); } catch (xc) { console.error('cvGravar', xc && xc.message); } // v5.26: a conversa entra na hora, com as Cestas fechadas
     return resp_('ok');
   } catch (err) {
     console.error('cestaEntrada', err && err.message);
@@ -904,3 +905,65 @@ function testarEnvioNuvem() { NVE_RAIZES.forEach(function (r) { console.log(r ==
 function desligarEnvioNuvem() { var pr = PropertiesService.getScriptProperties(), ag = new Date().toISOString();
   NVE_RAIZES.forEach(function (r) { var up = {}; LOJAS.forEach(function (l) { if (pr.getProperty(nveProp_(r, l))) { pr.deleteProperty(nveProp_(r, l)); up['envio_nuvem/cfg/' + l] = { on: false, em: ag, por: 'editor' }; } }); if (Object.keys(up).length) fb_('patch', nveRaiz_(r).replace(/\/$/, ''), up); });
   nveGatilho_(false); console.log('envio pela nuvem desligado'); }
+
+// ---------- v5.26 (25/12/2026): CONVERSA DIRETO NA NUVEM ----------
+// Toda mensagem que chega pelo webhook (do cliente ou mandada pelo celular / WhatsApp Web da loja) entra em hist/{K}/{id} e no
+// índice conv/{K~LOJA} aqui mesmo, sem precisar de nenhuma Cesta aberta. K vem do índice tel_idx/{número} que a Cesta publica
+// ('#' = número da loja); número sem cadastro vira contato avulso (C_W{número}), como na Cesta. Não grava por cima do que já
+// existe em hist (a Cesta e o envio pela nuvem gravam com o atendente); mensagem enviada pela API fica com quem enviou.
+// O registro vai com g:1: a Cesta, quando abre, ainda lê a entrada e faz o resto (reclamação, perfil, conta do limite) uma vez só.
+// Áudio de cliente sem transcrição entra em audio_fila/{LOJA}/{id} para a transcrição na nuvem.
+function cvHistId_(id) { return String(id || '').replace(/^\d{10,15}:/, '').replace(/[.#$\[\]\/]/g, '_').slice(0, 120); }
+function cvVariantes_(n) { n = String(n || '').replace(/\D/g, ''); var o = [n]; if (/^55\d{2}9\d{8}$/.test(n)) o.push(n.slice(0, 4) + n.slice(5)); else if (/^55\d{10}$/.test(n)) o.push(n.slice(0, 4) + '9' + n.slice(4)); return o; }
+function cvTs_(t) { t = +t || 0; return t < 1e12 ? t * 1000 : t; }
+function cvMt_(m) { var t = String(m.messageType || m.type || '').replace(/Message$/, '').toLowerCase(); return /audio|ptt/.test(t) ? 'audio' : /image|sticker/.test(t) ? 'imagem' : /video/.test(t) ? 'video' : /document/.test(t) ? 'documento' : /location/.test(t) ? 'localização' : /contact/.test(t) ? 'contato' : ''; }
+function cvTxt_(m) { var c = m.content && typeof m.content === 'object' ? m.content : {}, tp = m.messageType || m.type || ''; return String(m.text || m.body || (typeof m.content === 'string' ? m.content : '') || c.text || c.caption || c.conversation || (tp ? '[' + String(tp).replace(/Message$/, '') + ']' : '')).trim(); }
+// mesmo cálculo de cvAplicar da Cesta (última mensagem, aguardando, tempo de resposta)
+function cvAplicar_(e, m) { var em = m.em, mud = false;
+  var nt = String((m.mt && !/^🎤/.test(String(m.txt || '')) ? '[' + m.mt + '] ' : '') + String(m.txt || '').replace(/^\[[^\]]*\]\s*/, '')).replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (!e.u || em > e.u) { e.u = em; e.ud = m.de; e.ut = nt; mud = true; } else if (em === e.u && m.de === e.ud && nt && nt !== e.ut && (!e.ut || /^\[audio\]/.test(e.ut))) { e.ut = nt; mud = true; }
+  if (m.de === 'c') { if (!e.uc || em > e.uc) { e.uc = em; mud = true; } if ((!e.ul || em > e.ul) && (!e.ad || em < e.ad)) { e.ad = em; mud = true; } }
+  else { if (!e.ul || em > e.ul) { e.ul = em; mud = true; } if (e.ad && em > e.ad) { e.rp = { em: em, s: Math.max(0, Math.round((Date.parse(em) - Date.parse(e.ad)) / 1000)) }; e.ad = null; mud = true; } }
+  return mud; }
+// número → chave do histórico: tel_idx (publicado pela Cesta) + nao_conversa (funcionários), com cache
+function cvChave_(dig) { var cache = CacheService.getScriptCache(), ck = 'cv_k_' + dig, K = cache.get(ck); if (K) return K;
+  var ctl = cache.get('cv_ctl'), c = null; try { c = ctl ? JSON.parse(ctl) : null; } catch (x) { c = null; }
+  if (!c) { var r0 = nveVarios_([nveReq_('get', 'tel_idx_meta'), nveReq_('get', 'nao_conversa', undefined, {})].concat([nveReq_('get', 'imports_meta')].map(function (o) { o.url += '?shallow=true'; return o; })));
+    if (r0.some(function (x) { return x.cod >= 300; })) throw new Error('banco respondeu ' + r0.map(function (x) { return x.cod; }).join(','));
+    var mt = r0[0].j || {}, ult = 0; Object.keys(r0[2].j || {}).forEach(function (k) { var n = +(/(\d{12,14})/.exec(k) || [])[1] || 0; if (n > ult) ult = n; });
+    c = { ok: !!(mt.n > 0 && Date.now() - Date.parse(mt.em || 0) < 7 * 864e5), novo: !!(mt.em && Date.parse(mt.em) >= ult), nc: Object.keys(r0[1].j || {}).join(',') };
+    cache.put('cv_ctl', JSON.stringify(c), 600); }
+  if (!c.ok) return ''; // sem o índice da Cesta (ou parado há 7 dias) não adivinha o cliente: fica só a entrada, como antes
+  var vs = cvVariantes_(dig), nc = ',' + c.nc + ','; if (vs.some(function (v) { return nc.indexOf(',' + v + ',') >= 0; })) { cache.put(ck, '#', 3600); return '#'; }
+  var r1 = nveVarios_(vs.map(function (v) { return nveReq_('get', 'tel_idx/' + v); })), achou = r1.map(function (x) { return x.j; }).filter(function (x) { return typeof x === 'string' && /^(#|C_[^.#$\[\]\/]+)$/.test(x); })[0];
+  if (r1.some(function (x) { return x.cod >= 300; })) throw new Error('banco respondeu');
+  if (achou) { cache.put(ck, achou, 21600); return achou; }
+  if (!c.novo) return ''; // relatório novo e índice ainda não refeito: pode ser cliente novo, não vira contato avulso
+  cache.put(ck, 'C_W' + dig, 300); return 'C_W' + dig; }
+function cvGravar_(loja, b, eid, agora) {
+  var m = b.message || {}, ch = b.chat || {};
+  if (m.wasSentByApi) return null; // enviada pela Cesta ou pelo envio na nuvem: quem enviou já guarda com o atendente
+  var jid = String(m.chatid || m.wa_chatid || ch.wa_chatid || '');
+  if (!/@s\.whatsapp\.net$/.test(jid)) return null;
+  var dig = jid.split('@')[0].replace(/\D/g, ''); if (!/^55\d{10,11}$/.test(dig)) return null;
+  var txt = cvTxt_(m), mt = cvMt_(m), ts = cvTs_(m.messageTimestamp || m.timestamp); if (!(txt || mt) || !ts) return null;
+  var mid = String(m.messageid || m.id || '').slice(0, 120), hid = cvHistId_(m.messageid || m.id || String(m.messageTimestamp)); if (!hid) return null;
+  var K = cvChave_(dig); if (!K || K === '#') return null; // funcionário ou WhatsApp de loja: fica fora das conversas
+  var avulso = K === 'C_W' + dig, ckv = K + '~' + loja, em = new Date(ts).toISOString(), de = m.fromMe ? 'l' : 'c';
+  var r2 = nveVarios_([nveReq_('get', 'hist/' + K + '/' + hid), nveReq_('get', 'conv/' + ckv, undefined, { 'X-Firebase-ETag': 'true' })].concat(avulso ? [nveReq_('get', 'avulsos/' + dig)] : []));
+  if (r2.some(function (x) { return x.cod >= 300; })) throw new Error('banco respondeu');
+  if (r2[0].j) return null; // já está no histórico (gravado pela Cesta): não mexe
+  var h = { em: em, de: de, txt: txt.slice(0, 1000), loja: loja, g: 1 }; if (mt) h.mt = mt; if (mid) h.mid = mid;
+  var up = {}; up['hist/' + K + '/' + hid] = h; up['entrada/' + loja + '/' + eid + '/cv'] = { K: K, id: hid };
+  if (avulso) { var av = r2[2].j && typeof r2[2].j === 'object' ? r2[2].j : null, nm = String(ch.wa_contactName || ch.name || ch.wa_name || (!m.fromMe && m.senderName) || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (/^[\d\s()+-]*$/.test(nm)) nm = '';
+    if (!av) { up['avulsos/' + dig] = { n: nm, l: loja, em: agora }; } else { if (!av.l) up['avulsos/' + dig + '/l'] = loja; if (!av.n && nm) up['avulsos/' + dig + '/n'] = nm; if (!av.em) up['avulsos/' + dig + '/em'] = agora; } }
+  if (de === 'c' && mt === 'audio') up['audio_fila/' + loja + '/' + hid] = { K: K, mid: mid, em: em };
+  // índice da conversa: PUT com if-match (sem parâmetro na URL), para não desfazer o que uma Cesta gravou no mesmo instante
+  var cur = r2[1], mudou = false;
+  for (var t = 0; t < 3; t++) { var e = cur.j && typeof cur.j === 'object' ? JSON.parse(JSON.stringify(cur.j)) : { K: K, l: loja };
+    if (!cvAplicar_(e, { em: em, de: de, txt: h.txt, mt: mt })) break; if (!e.ad) delete e.ad;
+    var pr = nveUm_('put', 'conv/' + ckv, e, { 'if-match': cur.et || 'null_etag' }); if (pr.cod < 300) { mudou = true; break; }
+    if (pr.cod !== 412) throw new Error('banco respondeu ' + pr.cod); cur = nveUm_('get', 'conv/' + ckv, undefined, { 'X-Firebase-ETag': 'true' }); }
+  if (mudou) up['eventos/' + chaveTempo_()] = { t: 'conv', ks: [ckv], pc: 'nuvem', em: agora };
+  fb_('patch', '', up);
+  return { K: K, id: hid }; }
