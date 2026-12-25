@@ -2173,7 +2173,7 @@ async function transcreverAudio(c,hid){ var K=histK(c), H=HI.cache[K]||{}, x=H[h
   delete c._lg; TR.feitos++; trFilaTirar(c,hid,true); return txt; }
 /* áudio que a Uazapi não tem mais (antigo ou de antes de conectar): marca para não tentar de novo, em nenhum computador */
 function audioIndisponivel(c,hid,falhou){ var K=histK(c), x=(HI.cache[K]||{})[hid]; if(!x) return; var novo=Object.assign({},x,{tr:-1,txt:falhou?'🎤 (áudio — não foi possível transcrever; ouça no celular da loja)':'🎤 (áudio antigo — o arquivo não está mais na Uazapi)'}); histAdd(c,[Object.assign({id:hid,forcar:true},novo)]); trFilaTirar(c,hid,false); }
-/* 5.25.9: fila de áudios na nuvem (audio_fila/{LOJA}/{histId} = {K,mid,em}). Qualquer computador que veja um áudio de cliente
+/* 5.25.11: fila de áudios na nuvem (audio_fila/{LOJA}/{histId} = {K,mid,em}). Qualquer computador que veja um áudio de cliente
    sem transcrição põe nela (o webhook do script do Google também pode pôr); o computador que envia o WhatsApp da loja tira dela e transcreve
    com o Whisper, sozinho, sem ninguém abrir a conversa. Transcrito: sai da fila e o cliente vai para apr_fila (aprendizado). */
 function trPodeLoja(l){ return !!(l&&uazInst(l)&&trCfg().auto!==false); }
@@ -2208,9 +2208,9 @@ async function aprenderTodas(comAudio){ if(AP.rodando||!syncAtivo()) return; AP.
     el('Pronto: '+ks.length+' conversas lidas · '+aprendidos+' clientes com linguagem aprendida'+(comAudio?' · '+audios+' áudios para transcrever (seguem em segundo plano)':''));
     if(comAudio) rodarFila(); }
   catch(e){ el('Erro: '+e.message); } finally{ AP.rodando=false; } }
-/* APRENDIZADO SOZINHO (5.25.9): sem ninguém clicar nem abrir a conversa. Um computador por vez (trava em perfil_meta/apr)
+/* APRENDIZADO SOZINHO (5.25.11): sem ninguém clicar nem abrir a conversa. Um computador por vez (trava em perfil_meta/apr)
    lê só as conversas com mensagem nova do cliente desde a última passada (conv.uc > apr.ate) e as marcadas em apr_fila
-   (áudio transcrito pela nuvem), e grava recusas/preferências (pfExtrair) e tom/tratamento (salvarLinguaAuto). */
+   (áudio transcrito), e grava recusas/preferências (pfExtrair) e tom/tratamento (salvarLinguaAuto). */
 var APS={rodando:false,ult:null};
 async function aprenderSozinho(){ if(APS.rodando||AP.rodando||!syncAtivo()||!S.model||!CV.ok) return; APS.rodando=true;
   try{ var meta=(await fb('GET','perfil_meta/apr'))||{}, agora=new Date().toISOString();
