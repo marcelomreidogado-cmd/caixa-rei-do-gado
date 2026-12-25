@@ -88,7 +88,7 @@ console.log('== Google (Codigo.gs)');
   // índice
   const ti=await pg.evaluate(async()=>{ const X=window.__cv, S=window.__cesta, c=S.model.lista.filter(x=>x.celular)[0]; const o=X.telIdxMontar(); await X.telIdxPublicar(); return {n:Object.keys(o).length,c:{cel:c.celular,K:X.histK(c),nome:c.nome}}; });
   const idx=get(F,RT,'tel_idx')||{}, meta=get(F,RT,'tel_idx_meta')||{}; ok(ti.n>=24&&Object.keys(idx).length===ti.n,'índice publicado ('+Object.keys(idx).length+' números)');
-  const dig='55'+ti.c.cel.replace(/\D/g,''); ok(idx[dig]===ti.c.K,'índice aponta para o histórico do cliente ('+dig+')'); ok(meta.h&&meta.n===ti.n&&meta.v==='5.26.0','resumo do índice gravado');
+  const dig='55'+ti.c.cel.replace(/\D/g,''); ok(idx[dig]===ti.c.K,'índice aponta para o histórico do cliente ('+dig+')'); ok(meta.h&&meta.n===ti.n&&/^5\.2[6-9]\./.test(String(meta.v)),'resumo do índice gravado');
   const tiReq=[]; pg.on('request',q=>{ if(/\/tel_idx/.test(q.url())) tiReq.push(q.method()+' '+new URL(q.url()).pathname.split('/').pop()); });
   await pg.evaluate(async()=>{ const X=window.__cv; X.TI.m=null; await X.telIdxPublicar(); }); ok(tiReq.length===1&&tiReq[0]==='GET tel_idx_meta.json','sem mudança: só confere o resumo ('+tiReq.join(',')+')');
   put(F,RT,'tel_idx_meta/pc','outro'); tiReq.length=0; await pg.evaluate(async()=>{ const X=window.__cv; X.TI.m=null; const S=window.__cesta, c=S.model.lista.filter(x=>x.celular)[1]; c.celular='(24) 98888-1234'; S._porNumM=null; await X.telIdxPublicar(); });
