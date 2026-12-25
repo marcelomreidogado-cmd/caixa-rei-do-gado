@@ -70,6 +70,8 @@ function doGet(e) {
     // v5.25.9 (25/12): diz também se o resumo saiu pelo WhatsApp, para conferir pela nuvem sem o Mac
     try { var al = fb_('get', 'alertas/' + d + '_conferencia'); v.whatsapp = al ? { st: al.st, por: al.por || '', em: al.em || '', fim: al.fim || '', erro: al.erro || '' } : { st: 'nao_criado' }; } catch (x) { v.whatsapp = { st: 'erro_leitura', erro: String(x && x.message) }; }
     return json_(v); }
+  if (p.acao === 'saude') { var ck2 = prop_('CONF_CHAVE'); if (!ck2 || !igual_(ck2, String(p.k || ''))) return resp_('não');
+    try { return json_(saude_()); } catch (x) { return json_({ erro: String(x && x.message) }); } }
   return resp_('Cesta Rei do Gado — leitura na nuvem ativa'); }
 
 // Para conferir o acesso ao banco pelo editor (Executar → testarAcesso): mostra quais lojas têm chave.
@@ -905,6 +907,30 @@ function testarEnvioNuvem() { NVE_RAIZES.forEach(function (r) { console.log(r ==
 function desligarEnvioNuvem() { var pr = PropertiesService.getScriptProperties(), ag = new Date().toISOString();
   NVE_RAIZES.forEach(function (r) { var up = {}; LOJAS.forEach(function (l) { if (pr.getProperty(nveProp_(r, l))) { pr.deleteProperty(nveProp_(r, l)); up['envio_nuvem/cfg/' + l] = { on: false, em: ag, por: 'editor' }; } }); if (Object.keys(up).length) fb_('patch', nveRaiz_(r).replace(/\/$/, ''), up); });
   nveGatilho_(false); console.log('envio pela nuvem desligado'); }
+
+// ---------- v5.26.2 (25/12/2026): SAÚDE PARA CONFERIR PELA NUVEM, SEM COMPUTADOR ----------
+// doGet ?acao=saude&k=CONF_CHAVE (só leitura). Conversas pela nuvem, aprendizado e fila de áudios das 3 lojas.
+// Sem texto, nome nem telefone de cliente: só contagens, horários e versões.
+function saudeGet_(cam, q) { var o = nveReq_('get', cam); if (q) o.url += '?' + q; return o; }
+function saude_() {
+  var agora = Date.now(), ini = agora - 6 * 3600e3, kIni = ini.toString(36); while (kIni.length < 9) kIni = '0' + kIni;
+  var qE = 'orderBy=' + encodeURIComponent('"$key"') + '&startAt=' + encodeURIComponent('"' + kIni + '"');
+  var base = [saudeGet_('tel_idx_meta'), saudeGet_('computadores'), saudeGet_('perfil_meta/apr'), saudeGet_('apr_vist', 'shallow=true')];
+  var porLoja = []; LOJAS.forEach(function (l) { porLoja.push(saudeGet_('entrada/' + l, qE), saudeGet_('audio_fila/' + l)); });
+  var r = nveVarios_(base.concat(porLoja)); if (r.some(function (x) { return x.cod >= 300; })) throw new Error('banco respondeu ' + r.map(function (x) { return x.cod; }).join(','));
+  var out = { em: new Date(agora).toISOString(), desde: new Date(ini).toISOString(), tel_idx_meta: r[0].j || null, computadores: [], apr: r[2].j || null, apr_vist: Object.keys(r[3].j || {}).length, lojas: {} };
+  var pcs = r[1].j || {}; Object.keys(pcs).forEach(function (k) { var x = pcs[k] || {}; if (Date.parse(x.em || 0) > agora - 864e5) out.computadores.push({ pc: k, versao: x.versao || '', em: x.em || '', ate: (x.dados || {}).ate || '' }); });
+  var marcas = [];
+  LOJAS.forEach(function (l, i) { var ent = r[4 + i * 2].j || {}, af = r[5 + i * 2].j || {}, n = { total: 0, comCv: 0, pOk: 0, semP: 0, maisNovo: '', velhoSemOk: '', fila: 0, filaVelho: '' };
+    Object.keys(ent).sort().forEach(function (k) { var x = ent[k] || {}; n.total++; if (x.cv) { n.comCv++; if (marcas.length < 60) marcas.push({ l: l, K: x.cv.K, id: x.cv.id }); }
+      if (x.p && x.p.ok) n.pOk++; if (!x.p) n.semP++; if (x.em && x.em > n.maisNovo) n.maisNovo = x.em; if (!(x.p && x.p.ok) && x.em && (!n.velhoSemOk || x.em < n.velhoSemOk)) n.velhoSemOk = x.em; });
+    Object.keys(af).forEach(function (k) { var x = af[k] || {}; n.fila++; if (x.em && (!n.filaVelho || x.em < n.filaVelho)) n.filaVelho = x.em; });
+    out.lojas[l] = n; });
+  // até 20 marcas por loja: conversa com u nas últimas 6 h e hist ainda com g:1
+  var sel = []; LOJAS.forEach(function (l) { sel = sel.concat(marcas.filter(function (m) { return m.l === l && /^C_[^.#$\[\]\/]+$/.test(m.K) && m.id; }).slice(-20)); });
+  if (sel.length) { var rr = nveVarios_(sel.map(function (m) { return saudeGet_('conv/' + m.K + '~' + m.l + '/u'); }).concat(sel.map(function (m) { return saudeGet_('hist/' + m.K + '/' + m.id + '/g'); })));
+    sel.forEach(function (m, i) { var n = out.lojas[m.l]; n.amostra = (n.amostra || 0) + 1; var u = rr[i].j; if (typeof u === 'string' && Date.parse(u) >= ini) n.convU6h = (n.convU6h || 0) + 1; var g = rr[sel.length + i].j; if (g === 1) n.histG1 = (n.histG1 || 0) + 1; else n.histSemG = (n.histSemG || 0) + 1; }); }
+  return out; }
 
 // ---------- v5.26 (25/12/2026): CONVERSA DIRETO NA NUVEM ----------
 // Toda mensagem que chega pelo webhook (do cliente ou mandada pelo celular / WhatsApp Web da loja) entra em hist/{K}/{id} e no
