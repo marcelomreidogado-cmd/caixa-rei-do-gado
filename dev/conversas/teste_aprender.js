@@ -53,18 +53,37 @@ function dados(hojeISO){ const add=(n)=>new Date(Date.parse(hojeISO)+n*864e5).to
   ok(!!LG[ks.a],'linguagem (tom/tratamento) do cliente A gravada sem abrir a conversa: '+JSON.stringify(LG[ks.a]||null));
   ok(M.ate&&M.ate>=new Date(now-61e3).toISOString()&&!M.lock,'cursor avançou e trava liberada: '+JSON.stringify(M));
   const n1=await pg.evaluate(()=>window.__tr.APS.ult&&window.__tr.APS.ult.n); ok(n1===2,'1ª passada leu 2 conversas ('+n1+')');
-  await pg.evaluate(()=>window.__tr.sozinho()); const n2=await pg.evaluate(()=>window.__tr.APS.ult.n); ok(n2===0,'2ª passada sem nada novo lê 0 ('+n2+')');
+  raiz().perfil_meta.apr.em=new Date(Date.now()-20*60e3).toISOString(); await pg.evaluate(()=>window.__tr.sozinho()); const n2=await pg.evaluate(()=>window.__tr.APS.ult.n); ok(n2===0,'2ª passada sem nada novo lê 0 ('+n2+')');
   // outro computador com a trava: não roda
-  raiz().perfil_meta.apr.lock={pc:'outro_pc',em:new Date().toISOString()}; const antes=JSON.stringify(raiz().perfil_meta.apr);
+  raiz().perfil_meta.apr.em=new Date(Date.now()-20*60e3).toISOString(); raiz().perfil_meta.apr.lock={pc:'outro_pc',em:new Date().toISOString()}; const antes=JSON.stringify(raiz().perfil_meta.apr);
   await pg.evaluate(()=>window.__tr.sozinho()); ok(JSON.stringify(raiz().perfil_meta.apr)===antes,'com outro computador na trava, não roda');
-  // transcrição pela nuvem ligada: áudio novo vai para audio_fila (o Google transcreve), o computador não roda o Whisper
-  raiz().perfil_meta.apr.lock=null; raiz().audio_nuvem={on:true,bat:{em:new Date().toISOString(),fila:0}};
-  const kd=await pg.evaluate(()=>{ const S=window.__cesta, X=window.__cv, T=window.__tr, d=S.model.lista.filter(c=>!c.avulso)[3], K=X.histK(d), em=new Date().toISOString(); T.CV.d[X.cvKey(K,'CORONEL')]={K:K,l:'CORONEL',u:em,ud:'c',ut:'[audio]',uc:em}; return {K:K,em:em}; });
-  raiz().hist[kd.K]={'3EB0AUD1':{de:'c',em:kd.em,txt:'[audio]',mt:'audio',loja:'CORONEL',mid:'5524999:3EB0AUD1'}};
-  await pg.evaluate(()=>window.__tr.sozinho()); await pg.waitForTimeout(800);
-  const af=(raiz().audio_fila||{}).CORONEL||{}; ok(af['3EB0AUD1']&&af['3EB0AUD1'].K===kd.K&&af['3EB0AUD1'].mid==='5524999:3EB0AUD1','nuvem ligada: áudio vai para audio_fila com K e id completo: '+JSON.stringify(af));
-  ok(await pg.evaluate(()=>window.__tr.fila.fila.length===0),'nuvem ligada: nada na fila do Whisper deste computador');
-  const st=await pg.evaluate(()=>{ window.__cesta.aba='importacoes'; window.__cv.render(); return document.body.innerText.includes('Transcrição pela nuvem ligada'); }); ok(st,'Ajustes mostra a transcrição pela nuvem ligada');
+  // passada recente de outro computador: não roda de novo antes de 12 min
+  { raiz().perfil_meta.apr={ate:raiz().perfil_meta.apr.ate,em:new Date().toISOString(),pc:'outro_pc',n:0}; const an=JSON.stringify(raiz().perfil_meta.apr); await pg.evaluate(()=>window.__tr.sozinho()); ok(JSON.stringify(raiz().perfil_meta.apr)===an,'passada de outro computador há menos de 12 min: não roda'); }
+  // mensagem que entrou atrasada (hora antes do cursor, dentro de 12 h) também é aprendida, uma vez só
+  { const ate=raiz().perfil_meta.apr.ate, emA=new Date(Date.parse(ate)-3600e3).toISOString();
+    const kz=await pg.evaluate(em=>{ const S=window.__cesta, X=window.__cv, T=window.__tr, z=S.model.lista.filter(c=>!c.avulso)[5], K=X.histK(z); T.CV.d[X.cvKey(K,'CORONEL')]={K:K,l:'CORONEL',u:em,ud:'c',ut:'x',uc:em}; return K; },emA);
+    raiz().hist[kz]={m1:{de:'c',em:emA,txt:'Não como frango',loja:'CORONEL'}}; raiz().perfil_meta.apr.em=new Date(Date.now()-20*60e3).toISOString();
+    await pg.evaluate(()=>window.__tr.sozinho()); ok(/FRANGO/.test(JSON.stringify(((raiz().perfil||{})[kz]||{}).rec||{})),'mensagem atrasada (antes do cursor) aprendida'); ok((raiz().apr_vist||{})[kz]===emA,'apr_vist guarda o último aprendido');
+    raiz().perfil_meta.apr.em=new Date(Date.now()-20*60e3).toISOString(); await pg.evaluate(()=>window.__tr.sozinho()); ok(await pg.evaluate(()=>window.__tr.APS.ult.n)===0,'a mesma mensagem atrasada não é relida'); }
+  // sem internet no meio: não avança o cursor nem tira da fila
+  { raiz().apr_fila={C_91003:'x1'}; const ate0=raiz().perfil_meta.apr.ate; raiz().perfil_meta.apr.em=new Date(Date.now()-20*60e3).toISOString();
+    await ctx.route(/\/hist\/C_91003/,r=>r.abort()); await pg.evaluate(()=>window.__tr.sozinho()); await ctx.unroute(/\/hist\/C_91003/);
+    ok((raiz().apr_fila||{}).C_91003==='x1','histórico não carregou: marca continua em apr_fila'); ok(raiz().perfil_meta.apr.ate===ate0&&!raiz().perfil_meta.apr.lock,'cursor parado e trava liberada'); raiz().apr_fila={}; }
+  // fila de áudios: computador sem o WhatsApp da loja põe o áudio em audio_fila; a loja tira dela; transcrito vai para o aprendizado
+  raiz().perfil_meta.apr.lock=null;
+  const kd=await pg.evaluate(()=>{ const S=window.__cesta, X=window.__cv, T=window.__tr, d=S.model.lista.filter(c=>!c.avulso)[3], K=X.histK(d), em=new Date().toISOString(); T.CV.d[X.cvKey(K,'CORONEL')]={K:K,l:'CORONEL',u:em,ud:'c',ut:'Oi',uc:em}; return {K:K,em:em}; });
+  raiz().hist[kd.K]={'3EB0AUD1':{de:'c',em:new Date(Date.now()-120e3).toISOString(),txt:'[audio]',mt:'audio',loja:'CORONEL',mid:'5524999:3EB0AUD1'},m2:{de:'c',em:kd.em,txt:'Oi',loja:'CORONEL'}};
+  raiz().perfil_meta.apr.em=new Date(Date.now()-20*60e3).toISOString(); await pg.evaluate(()=>window.__tr.sozinho()); await pg.waitForTimeout(800);
+  let af=(raiz().audio_fila||{}).CORONEL||{}; ok(af['3EB0AUD1']&&af['3EB0AUD1'].K===kd.K&&af['3EB0AUD1'].mid==='5524999:3EB0AUD1','áudio que não é a última mensagem vai para audio_fila com K e id completo: '+JSON.stringify(af));
+  ok(await pg.evaluate(()=>window.__tr.fila.fila.length===0),'computador sem o WhatsApp da loja não transcreve');
+  raiz().audio_fila.CORONEL.velho={K:kd.K,mid:'v',em:new Date(Date.now()-40*864e5).toISOString()}; raiz().audio_fila.CORONEL.semcli={K:'C_NAOEXISTE',mid:'s',em:new Date().toISOString()};
+  raiz().audio_fila.CORONEL.outro={K:kd.K,mid:'o',em:new Date().toISOString(),pc:'outro_pc',cl:new Date().toISOString()};
+  await pg.evaluate(()=>window.__tr.filaConsumir(['CORONEL'])); af=raiz().audio_fila.CORONEL;
+  ok(!af.velho&&!af.semcli,'consumidor tira da fila áudio de mais de 30 dias e de cliente que não existe');
+  ok(af.outro&&af.outro.pc==='outro_pc','item pego por outro computador há menos de 10 min fica com ele');
+  ok(af['3EB0AUD1']&&af['3EB0AUD1'].pc&&af['3EB0AUD1'].pc!=='outro_pc','consumidor marca o item como dele');
+  await pg.evaluate(k=>{ const S=window.__cesta, X=window.__cv, c=S.model.lista.filter(x=>X.histK(x)===k)[0]; window.__tr.filaTirar(c,'3EB0AUD1',true); },kd.K); await pg.waitForTimeout(500);
+  ok(!raiz().audio_fila.CORONEL['3EB0AUD1'],'transcrito: sai da fila'); ok(!!(raiz().apr_fila||{})[kd.K],'transcrito: cliente marcado para aprender');
   // tela de Ajustes mostra o estado
   const txt=await pg.evaluate(()=>{ const S=window.__cesta; S.aba='importacoes'; window.__cv.render(); const e=document.getElementById('apStatus'); return e?e.textContent:''; });
   ok(/Aprendizado automático/.test(txt),'Ajustes mostra o aprendizado automático: '+txt);
