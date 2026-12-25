@@ -51,8 +51,15 @@ function doPost(e) {
     if (txt.length > 200000) return resp_('grande');
     var id = chaveTempo_(), agora = new Date().toISOString(), up = {};
     up['entrada/' + loja + '/' + id] = { em: agora, ev: txt };
-    up['eventos/' + chaveTempo_()] = { t: 'entrada', loja: loja, id: id, pc: 'nuvem', em: agora };
-    fb_('patch', '', up);
+    // v5.26: a conversa entra na hora, com as Cestas fechadas (trava curta: duas mensagens da mesma conversa não se atropelam no índice)
+    var lkCv = null; try { lkCv = LockService.getScriptLock(); if (!lkCv.tryLock(8000)) lkCv = null; } catch (xl) { lkCv = null; }
+    try {
+      if (lkCv) { var upCv = {}; try { var cvR = cvGravar_(loja, b, upCv, agora); if (cvR && cvR.K) { up['entrada/' + loja + '/' + id].cv = cvR; Object.keys(upCv).forEach(function (q) { up[q] = upCv[q]; }); } } catch (xc) { console.error('cvGravar', xc && xc.message); } }
+      up['eventos/' + chaveTempo_()] = { t: 'entrada', loja: loja, id: id, pc: 'nuvem', em: agora };
+      try { fb_('patch', '', up); }
+      catch (xp) { if (!up['entrada/' + loja + '/' + id].cv) throw xp; console.error('cvGravar patch', xp && xp.message); // a conversa falhou: a entrada (o que já funcionava) vai sozinha
+        var so = {}; Object.keys(up).forEach(function (q) { if (/^(entrada|eventos)\//.test(q) && !(up[q] && up[q].t === 'conv')) so[q] = up[q]; }); delete so['entrada/' + loja + '/' + id].cv; fb_('patch', '', so); }
+    } finally { if (lkCv) lkCv.releaseLock(); }
     return resp_('ok');
   } catch (err) {
     console.error('cestaEntrada', err && err.message);
@@ -901,3 +908,53 @@ function testarEnvioNuvem() { NVE_RAIZES.forEach(function (r) { console.log(r ==
 function desligarEnvioNuvem() { var pr = PropertiesService.getScriptProperties(), ag = new Date().toISOString();
   NVE_RAIZES.forEach(function (r) { var up = {}; LOJAS.forEach(function (l) { if (pr.getProperty(nveProp_(r, l))) { pr.deleteProperty(nveProp_(r, l)); up['envio_nuvem/cfg/' + l] = { on: false, em: ag, por: 'editor' }; } }); if (Object.keys(up).length) fb_('patch', nveRaiz_(r).replace(/\/$/, ''), up); });
   nveGatilho_(false); console.log('envio pela nuvem desligado'); }
+
+// ---------- v5.26 (25/12/2026): CONVERSA DIRETO NA NUVEM ----------
+// Toda mensagem que chega pelo webhook (do cliente ou mandada pelo celular / WhatsApp Web da loja) entra em hist/{K}/{id} e no
+// índice conv/{K~LOJA} aqui mesmo, sem precisar de nenhuma Cesta aberta. K vem do índice tel_idx/{número} que a Cesta publica
+// ('#' = número da loja); número sem cadastro vira contato avulso (C_W{número}), como na Cesta. Não grava por cima do que já
+// existe em hist (a Cesta e o envio pela nuvem gravam com o atendente); mensagem enviada pela API fica com quem enviou.
+// O registro vai com g:1: a Cesta, quando abre, ainda lê a entrada e faz o resto (reclamação, perfil, conta do limite) uma vez só.
+// Áudio de cliente sem transcrição entra em audio_fila/{LOJA}/{id} para a transcrição na nuvem.
+function cvHistId_(id) { return String(id || '').replace(/^\d{10,15}:/, '').replace(/[.#$\[\]\/]/g, '_').slice(0, 120); }
+function cvVariantes_(n) { n = String(n || '').replace(/\D/g, ''); var o = [n]; if (/^55\d{2}9\d{8}$/.test(n)) o.push(n.slice(0, 4) + n.slice(5)); else if (/^55\d{10}$/.test(n)) o.push(n.slice(0, 4) + '9' + n.slice(4)); return o; }
+function cvTs_(t) { t = +t || 0; return t < 1e12 ? t * 1000 : t; }
+function cvMt_(m) { var t = String(m.messageType || '').replace(/Message$/, '').toLowerCase(); return /audio|ptt/.test(t) ? 'audio' : /image|sticker/.test(t) ? 'imagem' : /video/.test(t) ? 'video' : /document/.test(t) ? 'documento' : /location/.test(t) ? 'localização' : /contact/.test(t) ? 'contato' : ''; }
+function cvTxt_(m) { var c = m.content && typeof m.content === 'object' ? m.content : {}; return String(m.text || c.text || c.caption || c.conversation || (m.messageType ? '[' + String(m.messageType).replace(/Message$/, '') + ']' : '')).trim(); }
+// mesmo cálculo de cvAplicar da Cesta (última mensagem, aguardando, tempo de resposta)
+function cvAplicar_(e, m) { var em = m.em, mud = false;
+  var nt = String((m.mt && !/^🎤/.test(String(m.txt || '')) ? '[' + m.mt + '] ' : '') + String(m.txt || '').replace(/^\[[^\]]*\]\s*/, '')).replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (!e.u || em > e.u) { e.u = em; e.ud = m.de; e.ut = nt; mud = true; } else if (em === e.u && m.de === e.ud && nt && nt !== e.ut && (!e.ut || /^\[audio\]/.test(e.ut))) { e.ut = nt; mud = true; }
+  if (m.de === 'c') { if (!e.uc || em > e.uc) { e.uc = em; mud = true; } if ((!e.ul || em > e.ul) && (!e.ad || em < e.ad)) { e.ad = em; mud = true; } }
+  else { if (!e.ul || em > e.ul) { e.ul = em; mud = true; } if (e.ad && em > e.ad) { e.rp = { em: em, s: Math.max(0, Math.round((Date.parse(em) - Date.parse(e.ad)) / 1000)) }; e.ad = null; mud = true; } }
+  return mud; }
+function cvLerVarios_(caminhos) { var tk = ScriptApp.getOAuthToken();
+  return UrlFetchApp.fetchAll(caminhos.map(function (c) { return { url: DB + '/' + RAIZ + '/' + c + '.json?access_token=' + tk, muteHttpExceptions: true }; })).map(function (r) {
+    if (r.getResponseCode() >= 300) throw new Error('banco respondeu ' + r.getResponseCode()); return JSON.parse(r.getContentText() || 'null'); }); }
+function cvGravar_(loja, b, up, agora) {
+  var m = b.message || {}, ch = b.chat || {};
+  if (m.wasSentByApi) return null; // enviada pela Cesta ou pelo envio na nuvem: quem enviou já guarda com o atendente
+  var jid = String(m.chatid || m.wa_chatid || ch.wa_chatid || '');
+  if (!/@s\.whatsapp\.net$/.test(jid)) return null;
+  var dig = jid.split('@')[0].replace(/\D/g, ''); if (!/^55\d{10,11}$/.test(dig)) return null;
+  var txt = cvTxt_(m), mt = cvMt_(m), ts = cvTs_(m.messageTimestamp); if (!(txt || mt) || !ts) return null;
+  var hid = cvHistId_(m.id || m.messageid || String(m.messageTimestamp)); if (!hid) return null;
+  var vs = cvVariantes_(dig), cache = CacheService.getScriptCache(), ck = 'cv_k_' + dig, K = cache.get(ck);
+  var idxOk = cache.get('cv_idx'); if (!idxOk) { var mt0 = fb_('get', 'tel_idx_meta'); idxOk = mt0 && mt0.n > 0 && Date.now() - Date.parse(mt0.em || 0) < 7 * 864e5 ? '1' : '0'; cache.put('cv_idx', idxOk, 600); }
+  if (idxOk !== '1') return null; // sem o índice da Cesta (ou parado há 7 dias) não adivinha o cliente: fica só a entrada, como antes
+  if (!K) { var r1 = cvLerVarios_(vs.map(function (v) { return 'tel_idx/' + v; }).concat(vs.map(function (v) { return 'nao_conversa/' + v; })));
+    var nc = r1.slice(vs.length).some(function (x) { return !!x; }), achou = r1.slice(0, vs.length).filter(function (x) { return typeof x === 'string' && x; })[0];
+    K = nc || achou === '#' ? '#' : (achou || 'C_W' + dig); cache.put(ck, K, 300); }
+  if (K === '#') return null; // funcionário ou WhatsApp de loja: fica fora das conversas
+  var avulso = K === 'C_W' + dig, ckv = K + '~' + loja, em = new Date(ts).toISOString(), de = m.fromMe ? 'l' : 'c';
+  var r2 = cvLerVarios_(['hist/' + K + '/' + hid, 'conv/' + ckv].concat(avulso ? ['avulsos/' + dig] : []));
+  if (r2[0]) return null; // já está no histórico (gravado pela Cesta): não mexe
+  var h = { em: em, de: de, txt: txt.slice(0, 1000), loja: loja, g: 1 }; if (mt) h.mt = mt; var mid = String(m.messageid || m.id || '').slice(0, 120); if (mid) h.mid = mid;
+  up['hist/' + K + '/' + hid] = h;
+  var e = r2[1] && typeof r2[1] === 'object' ? r2[1] : { K: K, l: loja };
+  if (cvAplicar_(e, { em: em, de: de, txt: h.txt, mt: mt })) { ['K', 'l', 'u', 'ud', 'ut', 'uc', 'ul', 'rp'].forEach(function (f) { if (e[f] != null) up['conv/' + ckv + '/' + f] = e[f]; }); up['conv/' + ckv + '/ad'] = e.ad || null;
+    up['eventos/' + chaveTempo_()] = { t: 'conv', ks: [ckv], pc: 'nuvem', em: agora }; }
+  if (avulso) { var av = r2[2] && typeof r2[2] === 'object' ? r2[2] : null, nm = String(ch.wa_contactName || ch.name || ch.wa_name || (!m.fromMe && m.senderName) || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (/^[\d\s()+-]*$/.test(nm)) nm = '';
+    if (!av) { up['avulsos/' + dig] = { n: nm, l: loja, em: agora }; } else { if (!av.l) up['avulsos/' + dig + '/l'] = loja; if (!av.n && nm) up['avulsos/' + dig + '/n'] = nm; if (!av.em) up['avulsos/' + dig + '/em'] = agora; } }
+  if (de === 'c' && mt === 'audio') up['audio_fila/' + loja + '/' + hid] = { K: K, mid: mid, em: em };
+  return { K: K, id: hid }; }
