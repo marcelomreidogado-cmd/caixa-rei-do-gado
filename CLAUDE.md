@@ -112,6 +112,7 @@ O porquê e os detalhes de cada versão estão em `docs/historico-versoes-cesta.
 
 **Fila e nuvem**
 - Ids fixos evitam mensagem em dobro (`A_`, `M_`, `P_`, `D_`). Em dúvida, o item fica "verificar" e nunca é reenviado sozinho. A saída confere de novo o cliente (`filaClienteCerto`) e todas as regras (`filaConferir`).
+- **Conversas sem Cesta aberta (v5.26):** toda mensagem do webhook (cliente ou loja pelo celular/WhatsApp Web) entra em `hist`/`conv` pelo próprio Google (`cvGravar_`), com o índice `tel_idx` que a Cesta publica. Não precisa WhatsApp Web aberto nas lojas. A Cesta aberta continua lendo `entrada/` para o resto (reclamação, perfil, limite).
 - Envio pela nuvem (`dev/nuvem/`): um computador aberto aprova a fila de hoje e o Google envia 1 mensagem por minuto por loja; sem sinal do Google, o computador envia. Kit com foto e mensagem de outro dia saem pelo computador. Emergência: `desligarEnvioNuvem()` no Apps Script.
 - Pedidos e oportunidades: nós `pedidos`, `oport`, `pd_mud`; fonte em `dev/venda/`.
 - Reclamação: soluções permitidas = troca imediata; crédito se o cliente não quiser a troca; produto estragado = crédito ou devolução. Resposta em até 30 min. Respondida fecha sozinha em 3 dias ou se o cliente comprar; sem resposta continua aberta.
