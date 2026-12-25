@@ -57,6 +57,13 @@ const cfgP=JSON.stringify({url:'https://reidogado.uazapi.com',tok:'TOKCOR'});
 { const {G}=cenario('2026-12-24T14:00:00Z',(F,G)=>{ G.props['UAZ_P_CORONEL']=JSON.stringify({sim:true}); G.props['UAZ_T_CORONEL']=cfgP; });
   G.sb.alertar_('x','y','z'); ck(G.uaz.envios.length===0,'7: não usa simulado nem teste'); }
 
+// 7b) doGet ?acao=conferencia devolve se o WhatsApp saiu (conferir pela nuvem sem o Mac)
+{ const {F,G}=cenario('2026-12-24T22:10:00Z',(F,G)=>{ G.props['UAZ_P_CORONEL']=cfgP; G.props['CONF_CHAVE']='c'.repeat(64); put(F,'fila_feita/CORONEL/2026-12-24',{x1:{st:'enviado',msg:'oi'}}); });
+  G.sb.conferencia_(); const r=G.sb.doGet({parameter:{acao:'conferencia',k:'c'.repeat(64),dia:'2026-12-24'}}); const j=JSON.parse(r.t||r.getContent&&r.getContent()||'{}');
+  ck(j.whatsapp&&j.whatsapp.st==='enviado'&&j.whatsapp.por==='script CORONEL','7b: doGet mostra o WhatsApp '+JSON.stringify(j.whatsapp));
+  const r2=G.sb.doGet({parameter:{acao:'conferencia',k:'errada',dia:'2026-12-24'}}); ck(r2.t==='não','7b: chave errada recusa');
+  const r3=JSON.parse(G.sb.doGet({parameter:{acao:'conferencia',k:'c'.repeat(64),dia:'2026-12-20'}}).t); ck(r3.vazio&&r3.whatsapp.st==='nao_criado','7b: dia sem nada '+JSON.stringify(r3)); }
+
 // 8) diaErrado_ direto
 const de=(m,wd)=>GS.criar(FF.criar(),{}).sb.diaErrado_(m,wd);
 ck(de('Excelente quinta-feira!',3)===true,'8: quinta numa quarta'); ck(de('Excelente quinta-feira!',4)===false,'8: quinta na quinta');

@@ -65,7 +65,10 @@ function doGet(e) {
   if (p.acao === 'conferencia') { var ck = prop_('CONF_CHAVE'); if (!ck || !igual_(ck, String(p.k || ''))) return resp_('não');
     var d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.dia || '')) ? String(p.dia) : hoje_(); var v = null; try { v = fb_('get', 'conferencia/' + d); } catch (x) { v = { erro: String(x && x.message) }; }
     if (p.agora === '1') { try { v = conferencia_(); } catch (x) { v = { erro: String(x && x.message) }; } }
-    return json_(v || { dia: d, vazio: true }); }
+    v = v || { dia: d, vazio: true };
+    // v5.25.9 (25/12): diz também se o resumo saiu pelo WhatsApp, para conferir pela nuvem sem o Mac
+    try { var al = fb_('get', 'alertas/' + d + '_conferencia'); v.whatsapp = al ? { st: al.st, por: al.por || '', em: al.em || '', fim: al.fim || '', erro: al.erro || '' } : { st: 'nao_criado' }; } catch (x) { v.whatsapp = { st: 'erro_leitura', erro: String(x && x.message) }; }
+    return json_(v); }
   return resp_('Cesta Rei do Gado — leitura na nuvem ativa'); }
 
 // Para conferir o acesso ao banco pelo editor (Executar → testarAcesso): mostra quais lojas têm chave.
@@ -704,7 +707,7 @@ function conferencia_() {
   // v5.25.8 (24/12): o resumo vai TODO dia de loja aberta (seg a sáb), também quando está tudo certo, para o Marcelo saber que a conferência rodou
   // (22 e 23/12 ela dependia do Mac e ninguém soube de nada). Domingo e dia sem nenhum envio, só se houver problema.
   var tot = 0, linhas = LOJAS.map(function (l) { var n = num.lojas[l] || {}; tot += n.enviadas || 0; return nomeLoja_(l) + ': ' + (n.enviadas || 0) + ' enviadas (' + (n.auto || 0) + ' automáticas, ' + (n.autoFixo || 0) + ' no texto fixo), ' + (n.puladas || 0) + ' puladas' + (n.falhas ? ', ' + n.falhas + ' com falha' : ''); });
-  if (prob.length || fez.length || (wd >= 1 && wd <= 6 && tot)) alertar_('Conferência do dia ' + dia.split('-').reverse().join('/') + (prob.length ? ': ' + prob.length + ' problema(s)' : fez.length ? ': consertado sozinho' : ': tudo certo'),
+  if (prob.length || fez.length || (wd >= 1 && wd <= 6 && tot)) alertar_('📋 Conferência do dia ' + dia.split('-').reverse().join('/') + (prob.length ? ': ' + prob.length + ' problema(s)' : fez.length ? ': consertado sozinho' : ': tudo certo'),
     linhas.join('\n') + '\n\n' + (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).', 'conferencia');
   return res;
 }
