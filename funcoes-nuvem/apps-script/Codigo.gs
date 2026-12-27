@@ -72,6 +72,10 @@ function doGet(e) {
     return json_(v); }
   if (p.acao === 'saude') { var ck2 = prop_('CONF_CHAVE'); if (!ck2 || !igual_(ck2, String(p.k || ''))) return resp_('não');
     try { return json_(saude_()); } catch (x) { return json_({ erro: String(x && x.message) }); } }
+  // v5.26.3 (27/12): quem comprou depois das mensagens de um dia (?acao=retorno&k=…&dia=AAAA-MM-DD&dias=7), só números
+  if (p.acao === 'retorno') { var ck3 = prop_('CONF_CHAVE'); if (!ck3 || !igual_(ck3, String(p.k || ''))) return resp_('não');
+    try { var dr = /^\d{4}-\d{2}-\d{2}$/.test(String(p.dia || '')) ? String(p.dia) : diaMais_(hoje_(), -3); return json_(retorno_(String(p.dia || '').indexOf(',') > 0 ? String(p.dia).split(',') : [dr], parseInt(p.dias, 10) || 7)); }
+    catch (x) { return json_({ erro: String(x && x.message) }); } }
   return resp_('Cesta Rei do Gado — leitura na nuvem ativa'); }
 
 // Para conferir o acesso ao banco pelo editor (Executar → testarAcesso): mostra quais lojas têm chave.
@@ -705,13 +709,14 @@ function conferencia_() {
   var pcs = fb_('get', 'computadores') || {}, vers = {}; Object.keys(pcs).forEach(function (k) { var p = pcs[k] || {}; if (String(p.em || '').slice(0, 10) === dia && p.versao) vers[p.versao] = (vers[p.versao] || 0) + 1; });
   num.versoes = Object.keys(vers).map(function (k) { return [k, vers[k]]; }); /* '5.22.5' tem ponto: vai como lista */ var vs = Object.keys(vers).sort(function (a, b) { var x = a.split('.').map(Number), y = b.split('.').map(Number); for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
   if (vs.length > 1) prob.push('Há computador aberto hoje numa versão antiga da Cesta (' + vs.slice(0, -1).join(', ') + '): recarregue a página nesse computador.');
+  var rtTx = ''; try { var rt = retornoResumo_(dia); if (rt) { rtTx = rt.txt; num.retorno = { vendasAte: rt.r.vendasAte, dias: Object.keys(rt.r.dias).map(function (d) { var x = rt.r.dias[d]; return [d, LOJAS.map(function (l) { var n = x.lojas[l] || {}; return [l, n.enviadas || 0, n.compraram || 0, n.valor || 0, n.noDia || 0]; })]; }) }; } } catch (e) { num.retornoErro = String(e && e.message).slice(0, 120); }
   var res = { dia: dia, em: agora.toISOString(), ok: !prob.length, problemas: prob, consertado: fez, numeros: num };
   fb_('put', 'conferencia/' + dia, res);
   // v5.25.8 (24/12): o resumo vai TODO dia de loja aberta (seg a sáb), também quando está tudo certo, para o Marcelo saber que a conferência rodou
   // (22 e 23/12 ela dependia do Mac e ninguém soube de nada). Domingo e dia sem nenhum envio, só se houver problema.
   var tot = 0, linhas = LOJAS.map(function (l) { var n = num.lojas[l] || {}; tot += n.enviadas || 0; return nomeLoja_(l) + ': ' + (n.enviadas || 0) + ' enviadas (' + (n.auto || 0) + ' automáticas, ' + (n.autoFixo || 0) + ' no texto fixo), ' + (n.puladas || 0) + ' puladas' + (n.falhas ? ', ' + n.falhas + ' com falha' : ''); });
   if (prob.length || fez.length || (wd >= 1 && wd <= 6 && tot)) alertar_('📋 Conferência do dia ' + dia.split('-').reverse().join('/') + (prob.length ? ': ' + prob.length + ' problema(s)' : fez.length ? ': consertado sozinho' : ': tudo certo'),
-    linhas.join('\n') + '\n\n' + (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).', 'conferencia');
+    linhas.join('\n') + '\n\n' + (prob.length ? 'Problemas:\n- ' + prob.join('\n- ') + '\n\n' : '') + (fez.length ? 'Consertado sozinho:\n- ' + fez.join('\n- ') + '\n\n' : '') + (rtTx ? rtTx + '\n\n' : '') + 'Resumo completo no Painel da Cesta (Precisa de atenção).', 'conferencia');
   return res;
 }
 var DIAS_SEM_ = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -723,6 +728,48 @@ function diaErrado_(msg, wd) {
     if (new RegExp('\\b' + d + '-feira\\b').test(t) || new RegExp('\\b(excelente|otima|otimo|boa|bom|feliz|linda|lindo|nesta|neste|desta|deste|hoje e|hoje eh)\\s+' + d + '\\b').test(t)) return true; }
   return false;
 }
+// ===================== v5.26.3 (27/12): RETORNO DAS MENSAGENS SEM O MAC =====================
+// Antes só dava para medir quem comprou depois das mensagens pelo Chrome do Mac (vendas no navegador). As vendas
+// importadas já ficam no banco (imports_linhas, partes em texto JSON; linha = [data, loja, cupom, cliente, codProd,
+// descrição, qtd, preço, valor, op, codCliente]); aqui o Google cruza com fila_feita. Cliente = COD:{código principal}
+// (config/mesclas, igual ao codPrincipal da Cesta) ou o nome normalizado (rgNorm). Devolve só números (sem nome nem telefone).
+function diaMais_(d, n) { return Utilities.formatDate(new Date(Date.parse(d + 'T12:00:00-03:00') + n * 864e5), 'America/Sao_Paulo', 'yyyy-MM-dd'); }
+function rgNorm_(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function retorno_(diasEnvio, janela) {
+  janela = Math.max(1, Math.min(14, janela || 7)); diasEnvio = (diasEnvio || []).filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); }).slice(0, 10).sort();
+  if (!diasEnvio.length) return { erro: 'sem dia' };
+  var ini = diasEnvio[0], fim = diaMais_(diasEnvio[diasEnvio.length - 1], janela - 1);
+  var im = fb_('get', 'imports_meta') || {}, ref = '', ids = [];
+  Object.keys(im).forEach(function (k) { var m = im[k] || {}, pf = m.periodoFim || '', pi = m.periodoIni || pf; if (pf > ref) ref = pf; if (pf >= ini && pi <= fim) ids.push(k); });
+  var M = {}; try { M = JSON.parse((fb_('get', 'config/mesclas') || {}).v || '{}') || {}; } catch (e) { M = {}; }
+  var principal = function (c) { var k = String(c || ''), n = 0; while (k && M[k] && M[k].p && M[k].p !== k && n < 6) { k = M[k].p; n++; } return k; };
+  var porCod = {}, porNome = {}, vistos = {}, nLin = 0;
+  ids.forEach(function (id) { var partes = fb_('get', 'imports_linhas/' + id) || [], arr = Array.isArray(partes) ? partes : Object.keys(partes).map(function (k) { return partes[k]; });
+    arr.forEach(function (pt) { var ls = pt; if (typeof pt === 'string') { try { ls = JSON.parse(pt); } catch (e) { ls = []; } }
+      (ls || []).forEach(function (L) { if (!L || !L[0] || L[0] < ini || L[0] > fim) return;
+        var u = [L[0], L[1], L[2], L[4], L[6], L[8]].join('|'); if (vistos[u]) return; vistos[u] = 1; nLin++;
+        var v = Number(L[8]) || 0, reg = function (mp, k) { if (!k) return; var c = mp[k] || (mp[k] = {}); c[L[0]] = (c[L[0]] || 0) + v; };
+        if (L[10]) reg(porCod, 'COD:' + principal(L[10])); reg(porNome, rgNorm_(L[3])); }); }); });
+  var dias = {};
+  diasEnvio.forEach(function (d) { var ate = diaMais_(d, janela - 1), out = { vendasAte: ref, completo: ref >= ate, lojas: {} };
+    LOJAS.forEach(function (l) { var ff = fb_('get', 'fila_feita/' + l + '/' + d) || {}, n = { enviadas: 0, compraram: 0, noDia: 0, valor: 0, auto: 0, autoComp: 0, porTipo: {} }, vi = {};
+      Object.keys(ff).forEach(function (k) { var x = ff[k] || {}; if (x.st !== 'enviado') return;
+        var ck = String(x.chave || ''), nm = rgNorm_(x.nome), id = ck || nm; if (!id || vi[id]) return; vi[id] = 1; n.enviadas++; if (x.auto) n.auto++;
+        var e = x.extra || {}, tp = String(e.situacao || e.campanha || x.tipo || 'outro').replace(/[.#$\[\]\/]/g, '_').slice(0, 40), t = n.porTipo[tp] || (n.porTipo[tp] = { enviadas: 0, compraram: 0, valor: 0 }); t.enviadas++;
+        var cm = (/^COD:/.test(ck) && porCod['COD:' + principal(ck.slice(4))]) || porNome[ck] || porNome[nm] || null; if (!cm) return;
+        var val = 0, nd = false; Object.keys(cm).forEach(function (dd) { if (dd >= d && dd <= ate) { val += cm[dd]; if (dd === d) nd = true; } }); if (!(val > 0)) return;
+        n.compraram++; n.valor += val; if (nd) n.noDia++; if (x.auto) n.autoComp++; t.compraram++; t.valor += val; });
+      n.valor = Math.round(n.valor * 100) / 100; Object.keys(n.porTipo).forEach(function (k) { n.porTipo[k].valor = Math.round(n.porTipo[k].valor * 100) / 100; });
+      out.lojas[l] = n; });
+    dias[d] = out; });
+  return { em: new Date().toISOString(), janela: janela, vendasAte: ref, relatorios: ids.length, linhas: nLin, dias: dias };
+}
+// linha curta para o resumo das 19h10: mensagens dos últimos dias de loja, compras até o último relatório
+function retornoResumo_(dia) { var ds = []; for (var i = 1; i <= 8 && ds.length < 4; i++) { var d = diaMais_(dia, -i), w = new Date(d + 'T12:00:00-03:00').getDay(); if (w >= 2 && w <= 6) ds.push(d); }
+  var r = retorno_(ds, 7); if (!r || !r.dias) return null;
+  var tx = ds.slice().sort().map(function (d) { var x = r.dias[d], e = 0, c = 0, v = 0; LOJAS.forEach(function (l) { var n = x.lojas[l] || {}; e += n.enviadas || 0; c += n.compraram || 0; v += n.valor || 0; });
+    if (!e || r.vendasAte < d) return ''; return d.slice(8, 10) + '/' + d.slice(5, 7) + ': ' + e + ' mensagens, ' + c + ' clientes compraram (' + (e ? Math.round(c * 100 / e) : 0) + '%, R$ ' + String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ')'; }).filter(String);
+  return { r: r, txt: tx.length ? 'Quem comprou depois das mensagens (vendas até ' + r.vendasAte.split('-').reverse().join('/') + '):\n' + tx.join('\n') : '' }; }
 function conferenciaDiaria() { try { var r = conferencia_(); console.log(JSON.stringify(r).slice(0, 4000)); } catch (e) { console.error('conferência', e && e.message); alertar_('Conferência do dia falhou', String(e && e.message), 'conferencia_falhou'); } }
 // rodar UMA vez pelo editor: cria o gatilho das 19h10 (apaga os antigos desta função antes) e a chave de leitura do resumo
 function ligarConferencia() {

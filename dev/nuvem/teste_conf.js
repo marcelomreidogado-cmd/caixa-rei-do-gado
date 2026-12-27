@@ -80,6 +80,28 @@ const cfgP=JSON.stringify({url:'https://reidogado.uazapi.com',tok:'TOKCOR'});
   ck(!/segredo|5524999/.test(JSON.stringify(j))&&!/"oi"/.test(JSON.stringify(j)),'7c: sem telefone nem texto');
   ck(G.sb.doGet({parameter:{acao:'saude',k:'x'}}).t==='não','7c: chave errada recusa'); }
 
+// 9) v5.26.3: retorno das mensagens (vendas em imports_linhas, partes em texto JSON)
+{ const {F,G}=cenario('2026-12-27T13:30:00Z',(F,G)=>{ G.props['CONF_CHAVE']='k1';
+    put(F,'imports_meta',{velho:{periodoIni:'2026-01-01',periodoFim:'2026-05-31'},i24:{periodoIni:'2026-12-23',periodoFim:'2026-12-24'},i26:{periodoIni:'2026-12-26',periodoFim:'2026-12-26'}});
+    put(F,'config/mesclas',{v:JSON.stringify({'900':{p:'100'}})});
+    put(F,'imports_linhas/velho',[JSON.stringify([['2026-05-02','1','1','ANA','p1','Picanha',1,90,90,'',  '100']])]);
+    put(F,'imports_linhas/i24',[JSON.stringify([['2026-12-23','1','10','Ana','p1','Picanha',1,90,90,'','900'],['2026-12-22','1','9','BRUNO','p1','Picanha',1,50,50,'','200']]),
+      JSON.stringify([['2026-12-24','2','11','José da Silva','p2','Patinho',1,40,40,'',''],['2026-12-24','2','11','José da Silva','p2','Patinho',1,40,40,'','']])]);
+    put(F,'imports_linhas/i26',[JSON.stringify([['2026-12-26','3','12','CARLA','p3','Frango',2,15,30,'','300']])]);
+    put(F,'fila_feita/CORONEL/2026-12-23',{a:{st:'enviado',auto:true,chave:'COD:100',nome:'Ana',extra:{situacao:'repor'},msg:'oi'},a2:{st:'enviado',chave:'COD:100',nome:'Ana',msg:'oi de novo'},b:{st:'enviado',chave:'COD:200',nome:'Bruno',msg:'oi'},c:{st:'pulado',chave:'COD:300'}});
+    put(F,'fila_feita/CORREAS/2026-12-23',{j:{st:'enviado',auto:true,chave:'JOSE DA SILVA',nome:'José da Silva',extra:{situacao:'voltar'}},c:{st:'enviado',chave:'COD:300',nome:'Carla'}}); });
+  const r=G.sb.retorno_(['2026-12-23'],7), d=r.dias['2026-12-23'];
+  ck(r.relatorios===2&&r.vendasAte==='2026-12-26','9: só os relatórios do período ('+r.relatorios+')');
+  ck(d.lojas.CORONEL.enviadas===2&&d.lojas.CORONEL.compraram===1&&d.lojas.CORONEL.valor===90&&d.lojas.CORONEL.noDia===1,'9: Coronel 2 clientes, Ana comprou pela mescla, Bruno comprou antes não conta '+JSON.stringify(d.lojas.CORONEL));
+  ck(d.lojas.CORONEL.porTipo.repor.compraram===1&&d.lojas.CORONEL.autoComp===1,'9: por tipo e automáticas');
+  ck(d.lojas.CORREAS.compraram===2&&d.lojas.CORREAS.valor===70,'9: Correas pelo nome sem código (linha repetida conta 1×) e Carla 26/12 '+JSON.stringify(d.lojas.CORREAS));
+  ck(d.completo===false,'9: vendas até 26/12 ainda não cobrem os 7 dias (até 29/12)');
+  const r2=G.sb.retorno_(['2026-12-23'],2); ck(r2.dias['2026-12-23'].lojas.CORREAS.compraram===1&&r2.dias['2026-12-23'].completo===true,'9: janela de 2 dias tira a Carla de 26/12');
+  const j=JSON.parse(G.sb.doGet({parameter:{acao:'retorno',k:'k1',dia:'2026-12-23,2026-12-24',dias:'3'}}).t); ck(j.dias&&j.dias['2026-12-24']&&j.dias['2026-12-23'].lojas.CORONEL.enviadas===2,'9: doGet com 2 dias');
+  ck(!/Ana|Bruno|Jos|COD:/.test(JSON.stringify(j)),'9: sem nome nem código');
+  ck(G.sb.doGet({parameter:{acao:'retorno',k:'x'}}).t==='não','9: chave errada recusa');
+  const rs=G.sb.retornoResumo_('2026-12-28'); ck(rs&&/23\/12: 4 mensagens, 3 clientes compraram \(75%, R\$ 160\)/.test(rs.txt),'9: linha do resumo: '+(rs&&rs.txt)); }
+
 // 8) diaErrado_ direto
 const de=(m,wd)=>GS.criar(FF.criar(),{}).sb.diaErrado_(m,wd);
 ck(de('Excelente quinta-feira!',3)===true,'8: quinta numa quarta'); ck(de('Excelente quinta-feira!',4)===false,'8: quinta na quinta');
