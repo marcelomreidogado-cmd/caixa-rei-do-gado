@@ -32,13 +32,17 @@ const B=require('../agente/base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c
     const em=new Date(Date.now()-40*60e3).toISOString(); const antes=await T.checarRemoto(c);
     await T.filaVerifMarcar({chave:c.chave,envio:{em:em,pc:'pc_x'},extra:{}}); const depois=await T.checarRemoto(c);
     const c2=window.__cesta.model.lista.find(x=>x.loja==='CORONEL'&&x.codigo&&x.chave!==c.chave); await T.filaVerifMarcar({chave:c2.chave,envio:{em:em},extra:{semTrava:true}}); const promo=await T.checarRemoto(c2);
-    return {antes,depois,em,promo,ks:P.chavesContato(c)}; });
+    await T.filaVerifSoltar({chave:c.chave,envio:{em:em}}); const solto=await T.checarRemoto(c);
+    return {antes,depois,em,promo,solto,ks:P.chavesContato(c)}; });
   console.log(JSON.stringify(r3).slice(0,400));
   ok(!r3.semCli&&!r3.antes,'cliente sem contato antes');
   ok(r3.depois&&r3.depois.em===r3.em&&r3.depois.canal==='verificar','depois do "verificar", a saída da fila vê o envio (contatos_ult)');
+  ok(!r3.solto,'Reenviar (a loja conferiu que não chegou) tira o carimbo e o reenvio sai');
   ok(!r3.promo,'promoção (semTrava) interrompida não trava o cliente');
   ok(!JSON.stringify(F.db).includes('"contatos":'),'não cria registro em contatos (só o carimbo)');
   const src=require('fs').readFileSync(require('path').join(__dirname,'../../cesta-teste/index.html'),'utf8');
+  ok(/m\+' — confira no WhatsApp antes de reenviar'\)\) await filaVerifMarcar\(it\)/.test(src),'erro sem resposta clara também carimba');
+  ok(/acao==='reenviar'\)\{ await filaVerifSoltar\(f\)/.test(src),'botão Reenviar chama filaVerifSoltar');
   ok(/'verificar','o envio foi interrompido[^;]*\)\) await filaVerifMarcar\(x\)/.test(src),'processarFila chama filaVerifMarcar ao marcar verificar');
   ok(/naFila=Object\.keys\(fL\)\.filter\(function\(k\)\{ return filaDiaConta\(fL\[k\]\)===dT; \}\)/.test(src),'o limite do lote usa filaDiaConta');
   ok(errs.length===0,'sem erros na página ('+errs.slice(0,2).join(' | ')+')');
