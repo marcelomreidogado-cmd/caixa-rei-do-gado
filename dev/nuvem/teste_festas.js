@@ -1,7 +1,7 @@
 // Marcelo 29/12/2026: pausa de 30/12 a 01/01 (config/filaPausa com data) e volta em 02 e 03/01/2027 com o churrasco na frente;
 // domingo 03/01 liberado só por data (até DOMINGO_FIM_H), 25/12 e 01/01 fechados não seguram o "esperando relatório".
 // Uso: NODE_PATH=$(npm root -g) node dev/nuvem/teste_festas.js
-const B=require('../agente/base.js');
+const B=require('../agente/base.js'), FF=require('./fakefb.js'), GS=require('./gsamb.js');
 let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c){ OK++; console.log('  ✓',m); } else { FALHA.push(m); console.log('  ✗',m); } };
 (async()=>{ const br=await B.chromium.launch();
   const {pg,errs}=await B.abrir(br,{agora:'2026-12-30T10:00'});
@@ -54,6 +54,16 @@ let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c){ OK++; console.log('  ✓',m); } els
   await pg.clock.setSystemTime(new Date('2027-01-05T10:00:00-03:00'));
   const fx2=await pg.evaluate(()=>['a:posvenda','a:dia:repor','a:churrasco:repor','a:hamb:convite'].map(c=>window.__t.aeFaixa(c)));
   ok(JSON.stringify(fx2)==='[0,0,3,3]','05/01: ordem de antes ('+fx2+')');
+  await pg.clock.setSystemTime(new Date('2026-12-24T10:00:00-03:00'));
+  const fx3=await pg.evaluate(()=>['a:posvenda','a:dia:repor','a:churrasco:repor','a:dia:voltar','a:hamb:convite'].map(c=>window.__t.aeFaixa(c)));
+  ok(JSON.stringify(fx3)==='[0,0,0,1,3]','24/12: ordem do Natal igual à de antes ('+fx3+')');
+  // Google (Codigo.gs): mesma janela
+  const G=GS.criar(FF.criar(),{agora:Date.now()}), fj=G.sb.nveForaJanela_;
+  ok(fj({dow:7,dia:'2027-01-03',h:10})===false,'Google: domingo 03/01 10h envia');
+  ok(fj({dow:7,dia:'2027-01-03',h:13.2})===true,'Google: domingo 03/01 13h10 não envia');
+  ok(fj({dow:7,dia:'2027-01-03',h:8.5})===true,'Google: domingo 03/01 8h30 não envia');
+  ok(fj({dow:7,dia:'2026-12-27',h:10})===true,'Google: domingo comum não envia');
+  ok(fj({dow:6,dia:'2027-01-02',h:18.5})===false&&fj({dow:6,dia:'2027-01-02',h:19})===true,'Google: sábado como antes');
   ok(!errs.length,'sem erro na página'+(errs.length?': '+errs.slice(0,3).join(' | '):''));
   console.log('\n'+OK+' ok, '+FALHA.length+' falha(s)'); await br.close(); process.exit(FALHA.length?1:0);
 })().catch(e=>{ console.error(e); process.exit(2); });

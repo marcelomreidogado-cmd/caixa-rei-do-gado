@@ -792,7 +792,8 @@ function nveRaiz_(r) { return r === 'T' ? 'teste/' : ''; }
 function nveProp_(r, l) { return 'UAZ_' + r + '_' + l; }
 function nveAgora_() { var d = new Date(), f = function (x) { return Utilities.formatDate(d, 'America/Sao_Paulo', x); };
   return { ms: d.getTime(), iso: d.toISOString(), dia: f('yyyy-MM-dd'), h: parseInt(f('H'), 10) + parseInt(f('m'), 10) / 60, dow: parseInt(f('u'), 10) }; } // u: 1 = segunda … 7 = domingo
-function nveForaJanela_(a) { return a.dow === 7 || a.h < NVE_JANELA.ini || a.h >= NVE_JANELA.fim; }
+var NVE_DOMINGOS = ['2027-01-03'], NVE_DOMINGO_FIM = 13; // Marcelo 29/12: só esse domingo envia, das 9h às 13h (igual à Cesta 5.26.4)
+function nveForaJanela_(a) { if (a.dow === 7 && NVE_DOMINGOS.indexOf(a.dia) >= 0) return a.h < NVE_JANELA.ini || a.h >= NVE_DOMINGO_FIM; return a.dow === 7 || a.h < NVE_JANELA.ini || a.h >= NVE_JANELA.fim; }
 function nveSaudacao_(a) { return a.h < 12 ? 'Bom dia' : a.h < 18 ? 'Boa tarde' : 'Boa noite'; }
 function nveHistId_(id) { var v = String(id || '').replace(/^\d{10,15}:/, '').replace(/[.#$\[\]\/]/g, '_').slice(0, 120); return v || ('x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)); }
 function nveRev_() { return new Date().toISOString() + '_' + Math.random().toString(36).slice(2, 7); }
