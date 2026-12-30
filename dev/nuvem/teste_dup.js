@@ -67,8 +67,16 @@ const B=require('../agente/base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c
       return await T.loteUazapi(cs,fn,'CORONEL','lista:x')||null; });
     console.log(JSON.stringify(c2));
     ok(c2&&c2.n===0&&/já recebeu esta campanha hoje/.test(c2.fora||'')&&!Object.keys(fila()).length,'campanha já enviada hoje: o 2º clique não manda de novo');
+    // pulada hoje (revisor, cancelada): pode mandar de novo, com id novo
+    Object.keys(ff['2026-12-29']).forEach(k=>{ ff['2026-12-29'][k].st='pulado'; });
+    const c3=await pg.evaluate(async()=>{ const T=window.__t, cs=window.__cesta.model.lista.filter(c=>c.loja==='CORONEL'&&c.celular).slice(0,4);
+      const fn=c=>({mensagem:'Bom dia, '+c.nome.split(' ')[0]+'! Temos uma condição especial para você hoje. Posso te ajudar com algo?',semTrava:true,campanha:'lista:x',situacao:'campanha'}); T.FM.fila={}; T.FM.feita={CORONEL:await (await fetch('https://rei-do-gado-catalogo-2026-default-rtdb.firebaseio.com/cesta_rei_do_gado/teste/fila_feita/CORONEL/2026-12-29.json')).json()};
+      return await T.loteUazapi(cs,fn,'CORONEL','lista:x')||null; });
+    const novos=Object.keys(fila()); console.log(JSON.stringify({c3,novos}));
+    ok(c3&&c3.n===4&&novos.length===4&&novos.every(k=>!/^R_/.test(k)),'campanha pulada hoje pode ir de novo (id novo, sem regravar o histórico)');
     await D.ctx.close(); }
   const src=require('fs').readFileSync(require('path').join(__dirname,'../../cesta-teste/index.html'),'utf8');
+  ok(/\(\/\^R_\/\.test\(id\)&&f&&f\.st==='enviado'\)/.test(src),'saída da fila conta o próprio R_ já enviado');
   ok(/m\+' — confira no WhatsApp antes de reenviar'\)\) await filaVerifMarcar\(it\)/.test(src),'erro sem resposta clara também carimba');
   ok(/acao==='reenviar'\)\{ await filaVerifSoltar\(f\)/.test(src),'botão Reenviar chama filaVerifSoltar');
   ok(/'verificar','o envio foi interrompido[^;]*\)\) await filaVerifMarcar\(x\)/.test(src),'processarFila chama filaVerifMarcar ao marcar verificar');
