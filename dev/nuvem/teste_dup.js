@@ -51,7 +51,32 @@ const B=require('../agente/base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c
   ok(r4.kN&&!r4.outro,'homônima (carimbo de nome com outro código) não barra');
   ok(r4.meu&&r4.velho,'carimbo de nome do próprio código ou sem dono barra');
   ok(r4.unit===true&&r4.unitC===false,'só a chave de nome (N_) é ignorada; a de código (C_) sempre conta');
+  // (5) v5.26.6: dois computadores clicando a mesma campanha sem trava ao mesmo tempo = um item por cliente (id fixo R_, criado só se não existe)
+  { const D=await B.abrir(br,{agora:'2026-12-29T10:30',F}); const go=p=>p.evaluate(async()=>{ const T=window.__t, cs=window.__cesta.model.lista.filter(c=>c.loja==='CORONEL'&&c.celular).slice(0,4);
+      const fn=c=>({mensagem:'Bom dia, '+c.nome.split(' ')[0]+'! Temos uma condição especial para você hoje. Posso te ajudar com algo?',semTrava:true,campanha:'lista:x',situacao:'campanha'}); T.FM.fila={}; T.FM.feita={};
+      return await T.loteUazapi(cs,fn,'CORONEL','lista:x')||null; });
+    const fila=()=>(((F.db.cesta_rei_do_gado||{}).teste||{}).fila||{}).CORONEL||{}; Object.keys(fila()).forEach(k=>delete fila()[k]);
+    const [a,b]=await Promise.all([go(pg),go(D.pg)]); const ids=Object.keys(fila()).filter(k=>/^R_/.test(k));
+    console.log(JSON.stringify({a,b,ids}));
+    ok(a&&b&&a.n===4&&b.n===4&&ids.length===4,'dois computadores ao mesmo tempo: 4 itens na fila, não 8 ('+ids.length+')');
+    ok(ids.every(k=>/^R_2026-12-29_lista:x_COD:/.test(k)),'id fixo por dia, campanha e cliente');
+    // já enviada hoje: o 2º clique (mais tarde) não manda de novo
+    const ff=((F.db.cesta_rei_do_gado.teste.fila_feita=F.db.cesta_rei_do_gado.teste.fila_feita||{}).CORONEL=F.db.cesta_rei_do_gado.teste.fila_feita.CORONEL||{}); ff['2026-12-29']=ff['2026-12-29']||{}; ids.forEach(k=>{ ff['2026-12-29'][k]=Object.assign({},fila()[k],{st:'enviado'}); delete fila()[k]; });
+    const c2=await pg.evaluate(async()=>{ const T=window.__t, cs=window.__cesta.model.lista.filter(c=>c.loja==='CORONEL'&&c.celular).slice(0,4);
+      const fn=c=>({mensagem:'Bom dia, '+c.nome.split(' ')[0]+'! Temos uma condição especial para você hoje. Posso te ajudar com algo?',semTrava:true,campanha:'lista:x',situacao:'campanha'}); T.FM.fila={}; T.FM.feita={CORONEL:await (await fetch('https://rei-do-gado-catalogo-2026-default-rtdb.firebaseio.com/cesta_rei_do_gado/teste/fila_feita/CORONEL/2026-12-29.json')).json()};
+      return await T.loteUazapi(cs,fn,'CORONEL','lista:x')||null; });
+    console.log(JSON.stringify(c2));
+    ok(c2&&c2.n===0&&/já recebeu esta campanha hoje/.test(c2.fora||'')&&!Object.keys(fila()).length,'campanha já enviada hoje: o 2º clique não manda de novo');
+    // pulada hoje (revisor, cancelada): pode mandar de novo, com id novo
+    Object.keys(ff['2026-12-29']).forEach(k=>{ ff['2026-12-29'][k].st='pulado'; });
+    const c3=await pg.evaluate(async()=>{ const T=window.__t, cs=window.__cesta.model.lista.filter(c=>c.loja==='CORONEL'&&c.celular).slice(0,4);
+      const fn=c=>({mensagem:'Bom dia, '+c.nome.split(' ')[0]+'! Temos uma condição especial para você hoje. Posso te ajudar com algo?',semTrava:true,campanha:'lista:x',situacao:'campanha'}); T.FM.fila={}; T.FM.feita={CORONEL:await (await fetch('https://rei-do-gado-catalogo-2026-default-rtdb.firebaseio.com/cesta_rei_do_gado/teste/fila_feita/CORONEL/2026-12-29.json')).json()};
+      return await T.loteUazapi(cs,fn,'CORONEL','lista:x')||null; });
+    const novos=Object.keys(fila()); console.log(JSON.stringify({c3,novos}));
+    ok(c3&&c3.n===4&&novos.length===4&&novos.every(k=>!/^R_/.test(k)),'campanha pulada hoje pode ir de novo (id novo, sem regravar o histórico)');
+    await D.ctx.close(); }
   const src=require('fs').readFileSync(require('path').join(__dirname,'../../cesta-teste/index.html'),'utf8');
+  ok(/\(\/\^R_\/\.test\(id\)&&f&&f\.st==='enviado'\)/.test(src),'saída da fila conta o próprio R_ já enviado');
   ok(/m\+' — confira no WhatsApp antes de reenviar'\)\) await filaVerifMarcar\(it\)/.test(src),'erro sem resposta clara também carimba');
   ok(/acao==='reenviar'\)\{ await filaVerifSoltar\(f\)/.test(src),'botão Reenviar chama filaVerifSoltar');
   ok(/'verificar','o envio foi interrompido[^;]*\)\) await filaVerifMarcar\(x\)/.test(src),'processarFila chama filaVerifMarcar ao marcar verificar');

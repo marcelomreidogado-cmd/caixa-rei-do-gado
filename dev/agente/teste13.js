@@ -1,0 +1,20 @@
+// 5.26.9: no "trazer de volta", clientes com o mesmo produto no mesmo lote saem com começo e molde diferentes (29/12: kafta 8× na Correas).
+const B=require('./base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c) OK++; else { FALHA.push(m); console.log('  ✗',m); } };
+(async()=>{ const br=await B.chromium.launch(); const {pg,errs}=await B.abrir(br,{agora:'2026-12-29T09:30'});
+  const r=await pg.evaluate(()=>{ const A=window.__ag, P=window.__pt, S=P.S, out={}; S.cfg.redator={ligado:true,v2:{lojas:{CORONEL:true,CORREAS:true,BINGEN:true}}};
+    const pk=Object.keys(S.model.produtos).find(k=>{ const p=S.model.produtos[k]; return p&&p.cod&&!p.promo&&/KAFTA|PATINHO|ALCATRA|FRANGO/.test(p.produto||''); })||Object.keys(S.model.produtos)[0], p=S.model.produtos[pk];
+    const it={chave:pk,produto:p.produto,nome:p.produto.toLowerCase(),cod:p.cod}; const cl=S.model.lista.slice(0,8);
+    const L=cl.map(c=>({c,linha:'dia',obj:'voltar',sg:{mensagem:'x',loja:c.loja,itens:[it],linha:'dia',objetivo:'voltar'}}));
+    out.prod=(A.rdProdutos(cl[0],L[0].sg,'voltar')[0]||{}).nome||'';
+    A.agPosLote(L); out.pos=cl.map(c=>A.agPos(c,'dia','voltar'));
+    out.abre=cl.map(c=>A.agAbreVt(c,'dia'));
+    out.ab=cl.map(c=>{ try{ return A.agAbordagem(c,'dia','voltar',true,1,false,false,10).id; }catch(e){ return 'erro '+e.message; } });
+    out.repor=A.agPos(cl[0],'dia','repor');
+    return out; });
+  console.log(JSON.stringify(r));
+  ok(!!r.prod,'produto do voltar lido ('+r.prod+')');
+  ok(new Set(r.pos).size===8,'8 clientes com o mesmo produto: 8 posições diferentes');
+  const ab4=new Set(r.abre.slice(0,4)); ok(ab4.size===4,'os 4 primeiros com começos diferentes ('+r.abre.slice(0,4).join(' / ')+')');
+  const par=new Set(r.abre.map((a,i)=>a+'|'+r.ab[i])); ok(par.size===8,'8 combinações começo+molde diferentes ('+par.size+')');
+  ok(errs.length===0,'sem erros na página ('+errs.slice(0,2).join(' | ')+')');
+  console.log('\nVOLTAR MESMO PRODUTO: '+OK+' ok, '+FALHA.length+' falha(s)'); await br.close(); process.exit(FALHA.length?1:0); })();
