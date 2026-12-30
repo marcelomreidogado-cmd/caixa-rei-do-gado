@@ -10,14 +10,15 @@ let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c){ OK++; console.log('  ✓',m); } els
   // janela
   ok(await em('2027-01-03T10:00:00-03:00','foraDoHorario')===false,'domingo 03/01 10h: dentro da janela');
   ok(await em('2027-01-03T08:30:00-03:00','foraDoHorario')===true,'domingo 03/01 8h30: fora');
-  ok(await em('2027-01-03T13:10:00-03:00','foraDoHorario')===true,'domingo 03/01 13h10: fora (fecha às 13h)');
+  ok(await em('2027-01-03T11:50:00-03:00','foraDoHorario')===false,'domingo 03/01 11h50: dentro');
+  ok(await em('2027-01-03T12:00:00-03:00','foraDoHorario')===true,'domingo 03/01 12h: fora (mensagens até 12h, entregas até 13h)');
   ok(await em('2026-12-27T10:00:00-03:00','foraDoHorario')===true,'domingo comum (27/12) 10h: fora, como antes');
   ok(await em('2027-01-10T10:00:00-03:00','foraDoHorario')===true,'domingo 10/01 10h: fora, como antes');
   ok(await em('2027-01-02T18:30:00-03:00','foraDoHorario')===false,'sábado 02/01 18h30: dentro, como antes');
   const pa=async iso=>pg.evaluate(iso=>new Date(window.__t.proxAbertura(Date.parse(iso))).toISOString(),iso);
   ok(await pa('2027-01-02T19:30:00-03:00')==='2027-01-03T12:00:00.000Z','sábado 19h30 → domingo 03/01 9h');
   ok(await pa('2027-01-03T07:00:00-03:00')==='2027-01-03T12:00:00.000Z','domingo 03/01 7h → 9h do mesmo dia');
-  ok(await pa('2027-01-03T13:30:00-03:00')==='2027-01-04T12:00:00.000Z','domingo 03/01 13h30 → segunda 9h (como antes depois de sábado)');
+  ok(await pa('2027-01-03T12:30:00-03:00')==='2027-01-04T12:00:00.000Z','domingo 03/01 12h30 → segunda 9h (como antes depois de sábado)');
   ok(await pa('2026-12-26T19:30:00-03:00')==='2026-12-28T12:00:00.000Z','sábado comum 19h30 → segunda 9h, como antes');
   // relatório
   ok(await ev('aeDiaRelatorio','2027-01-02')==='2026-12-31','sábado 02/01 exige o relatório até 31/12 (01/01 fechado)');
@@ -60,7 +61,7 @@ let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c){ OK++; console.log('  ✓',m); } els
   // Google (Codigo.gs): mesma janela
   const G=GS.criar(FF.criar(),{agora:Date.now()}), fj=G.sb.nveForaJanela_;
   ok(fj({dow:7,dia:'2027-01-03',h:10})===false,'Google: domingo 03/01 10h envia');
-  ok(fj({dow:7,dia:'2027-01-03',h:13.2})===true,'Google: domingo 03/01 13h10 não envia');
+  ok(fj({dow:7,dia:'2027-01-03',h:12})===true&&fj({dow:7,dia:'2027-01-03',h:11.9})===false,'Google: domingo 03/01 até 12h');
   ok(fj({dow:7,dia:'2027-01-03',h:8.5})===true,'Google: domingo 03/01 8h30 não envia');
   ok(fj({dow:7,dia:'2026-12-27',h:10})===true,'Google: domingo comum não envia');
   ok(fj({dow:6,dia:'2027-01-02',h:18.5})===false&&fj({dow:6,dia:'2027-01-02',h:19})===true,'Google: sábado como antes');

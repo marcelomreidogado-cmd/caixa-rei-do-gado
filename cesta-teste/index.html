@@ -3682,7 +3682,7 @@ function revisaoTexto(txt,c){ var v=[], g0=/^\s*(Bom dia|Boa tarde|Boa noite|Ol[
 /* janela de envio (regra do Marcelo, 25/11/2026): segunda a sábado, das 9h às 19h */
 var JANELA={ini:9,fim:19};
 /* Marcelo 29/12: domingo nunca envia, exceto os domingos de DOMINGOS_ENVIO (até DOMINGO_FIM_H) */
-var DOMINGOS_ENVIO=['2027-01-03'], DOMINGO_FIM_H=13; function domingoEnvio(d){ return d.getDay()===0&&DOMINGOS_ENVIO.indexOf(d.toLocaleDateString('sv-SE'))>=0; }
+var DOMINGOS_ENVIO=['2027-01-03'], DOMINGO_FIM_H=12; function domingoEnvio(d){ return d.getDay()===0&&DOMINGOS_ENVIO.indexOf(d.toLocaleDateString('sv-SE'))>=0; }
 function foraDoHorario(d){ if(!d&&window.AMB_TESTE&&window.__semJanela) return false; d=d||new Date(); var h=d.getHours()+d.getMinutes()/60; if(domingoEnvio(d)) return h<JANELA.ini||h>=DOMINGO_FIM_H; return d.getDay()===0||h<JANELA.ini||h>=JANELA.fim; }
 function proxAbertura(ms){ var d=new Date(ms); for(var k=0;k<8&&foraDoHorario(d);k++){ var h=d.getHours()+d.getMinutes()/60; if((d.getDay()!==0||domingoEnvio(d))&&h<JANELA.ini) d.setHours(JANELA.ini,0,0,0); else { d.setDate(d.getDate()+1); d.setHours(JANELA.ini,0,0,0); } } return d.getTime(); }
 /* limite de envio por WhatsApp de loja (regra do Marcelo, 25/11/2026): 40/dia na 1ª semana a partir de 26/11/2026, +10 por semana, até 100;
@@ -5073,7 +5073,7 @@ function cartaoAgente(){ var a=agCfg(), R=a.resumo, pc=function(x,n){ return n?M
 /* ---------- PAINEL DE MENSAGENS (v5.12, item 5.2): por dia e por loja — enviadas, respostas, compras em 7 dias (as mesmas contas de Enviadas:
    lojaReg, anulados fora, comprouDepois), barradas pelo revisor e falhas (fila_feita), fora do limite (envio automático), WhatsApp caído
    (computadores/{pc}/quedas) e computadores em versão antiga; por linha, por objetivo e o envio automático (marca auto). Só leitura. */
-var VERSAO_CESTA='5.26.5', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
+var VERSAO_CESTA='5.26.6', PMS={k:'',em:0,ff:{},ae:{},lendo:false};
 var PM_OBJ={posvenda:'Pós-venda',repor:'Hora de repor',voltar:'Trazer de volta',apresentar:'Apresentar',boasvindas:'Boas-vindas',promo:'Promoção',reconq:'Reconquista',outro:'Outros'};
 function pmsgDias(){ return dias(pmsgIni(),hoje())+1; } /* v5.17: o período do Painel */
 function pmsgLojas(){ var L=pnLoja(); return LOJAS_ENVIO.filter(function(l){ return podeLoja(l)&&(!L||L===l); }); }
