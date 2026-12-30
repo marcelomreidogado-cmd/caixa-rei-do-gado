@@ -3682,7 +3682,7 @@ function revisaoTexto(txt,c){ var v=[], g0=/^\s*(Bom dia|Boa tarde|Boa noite|Ol[
 /* janela de envio (regra do Marcelo, 25/11/2026): segunda a sábado, das 9h às 19h */
 var JANELA={ini:9,fim:19};
 /* Marcelo 29/12: domingo nunca envia, exceto os domingos de DOMINGOS_ENVIO (até DOMINGO_FIM_H) */
-var DOMINGOS_ENVIO=['2027-01-03'], DOMINGO_FIM_H=13; function domingoEnvio(d){ return d.getDay()===0&&DOMINGOS_ENVIO.indexOf(d.toLocaleDateString('sv-SE'))>=0; }
+var DOMINGOS_ENVIO=['2027-01-03'], DOMINGO_FIM_H=12; function domingoEnvio(d){ return d.getDay()===0&&DOMINGOS_ENVIO.indexOf(d.toLocaleDateString('sv-SE'))>=0; }
 function foraDoHorario(d){ if(!d&&window.AMB_TESTE&&window.__semJanela) return false; d=d||new Date(); var h=d.getHours()+d.getMinutes()/60; if(domingoEnvio(d)) return h<JANELA.ini||h>=DOMINGO_FIM_H; return d.getDay()===0||h<JANELA.ini||h>=JANELA.fim; }
 function proxAbertura(ms){ var d=new Date(ms); for(var k=0;k<8&&foraDoHorario(d);k++){ var h=d.getHours()+d.getMinutes()/60; if((d.getDay()!==0||domingoEnvio(d))&&h<JANELA.ini) d.setHours(JANELA.ini,0,0,0); else { d.setDate(d.getDate()+1); d.setHours(JANELA.ini,0,0,0); } } return d.getTime(); }
 /* limite de envio por WhatsApp de loja (regra do Marcelo, 25/11/2026): 40/dia na 1ª semana a partir de 26/11/2026, +10 por semana, até 100;
