@@ -50,6 +50,8 @@ let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c){ OK++; console.log('  ✓',m); } els
   ok(JSON.stringify(fx)==='[0,1,1,2,3,4,5,6]','02/01: pós-venda, churrasco, dia a dia, churrasco voltar, hambúrguer ('+fx+')');
   const mix=await pg.evaluate(()=>window.__t.aeMistura([{ctx:'a:hamb:convite'},{ctx:'a:dia:repor'},{ctx:'a:churrasco:repor'},{ctx:'a:posvenda'}]).map(x=>x.ctx.split(':').slice(1).join(':')));
   ok(mix.join(',')==='posvenda,churrasco:repor,dia:repor,hamb:convite','mistura em 02/01 põe o churrasco antes do dia a dia ('+mix+')');
+  const mix2=await pg.evaluate(()=>window.__t.aeMistura(['c1','c2','c3','c4'].map(n=>({ctx:n+':churrasco:repor'})).concat(['d1','d2','d3'].map(n=>({ctx:n+':dia:repor'})))).map(x=>x.ctx[0]).join(''));
+  ok(mix2==='ccdccdd','02/01: 2 de churrasco para 1 do dia a dia ('+mix2+')');
   await pg.clock.setSystemTime(new Date('2027-01-03T10:00:00-03:00'));
   const pd=await ev('aePorque','CORONEL'); ok(!/domingo/.test(pd),'domingo 03/01 10h: não barra por ser domingo ('+pd+')');
   await pg.clock.setSystemTime(new Date('2027-01-05T10:00:00-03:00'));
