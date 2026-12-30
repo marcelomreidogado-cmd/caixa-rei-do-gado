@@ -40,6 +40,17 @@ const B=require('../agente/base.js'); let OK=0, FALHA=[]; const ok=(c,m)=>{ if(c
   ok(!r3.solto,'Reenviar (a loja conferiu que não chegou) tira o carimbo e o reenvio sai');
   ok(!r3.promo,'promoção (semTrava) interrompida não trava o cliente');
   ok(!JSON.stringify(F.db).includes('"contatos":'),'não cria registro em contatos (só o carimbo)');
+  // (4) homônimas: carimbo da chave de nome de outro código não conta; sem dono continua contando
+  const r4=await pg.evaluate(async()=>{ const T=window.__t, P=window.__pt, c=window.__cesta.model.lista.find(x=>x.loja==='BINGEN'&&x.codigo); const ks=P.chavesContato(c), kN=ks.find(k=>/^N_/.test(k)), em=new Date(Date.now()-60e3).toISOString();
+    const fb=(m,pth,b)=>fetch('https://rei-do-gado-catalogo-2026-default-rtdb.firebaseio.com/cesta_rei_do_gado/teste/'+pth+'.json',{method:m,body:b?JSON.stringify(b):undefined}).then(r=>r.json());
+    await fb('PUT','contatos_ult/'+kN,{em,por:'',canal:'cesta',o:'000000999'}); const outro=await T.checarRemoto(c);
+    await fb('PUT','contatos_ult/'+kN,{em,por:'',canal:'cesta',o:c.codigo}); const meu=await T.checarRemoto(c);
+    await fb('PUT','contatos_ult/'+kN,{em,por:'',canal:'cesta'}); const velho=await T.checarRemoto(c);
+    return {outro,meu:!!meu,velho:!!velho,kN,unit:T.ctUltDeOutro(kN,{o:'x'},ks),unitC:T.ctUltDeOutro(ks[0],{o:'x'},ks)}; });
+  console.log(JSON.stringify(r4));
+  ok(r4.kN&&!r4.outro,'homônima (carimbo de nome com outro código) não barra');
+  ok(r4.meu&&r4.velho,'carimbo de nome do próprio código ou sem dono barra');
+  ok(r4.unit===true&&r4.unitC===false,'só a chave de nome (N_) é ignorada; a de código (C_) sempre conta');
   const src=require('fs').readFileSync(require('path').join(__dirname,'../../cesta-teste/index.html'),'utf8');
   ok(/m\+' — confira no WhatsApp antes de reenviar'\)\) await filaVerifMarcar\(it\)/.test(src),'erro sem resposta clara também carimba');
   ok(/acao==='reenviar'\)\{ await filaVerifSoltar\(f\)/.test(src),'botão Reenviar chama filaVerifSoltar');

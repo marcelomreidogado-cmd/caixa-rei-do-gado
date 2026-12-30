@@ -80,6 +80,7 @@ const UAZ='https://uaz.teste.local';
   ok(v1&&v1.st==='pulado'&&/sem WhatsApp/.test(v1.info)&&P(F.db).vinculos&&P(F.db).vinculos[nk1]&&P(F.db).vinculos[nk1].pausa.ate==='9999-12-31','número sem WhatsApp: pulado e cliente pausado');
   G.uaz.resp={cod:500,j:{error:'erro interno'}}; run(); ok(ffP()[lp[2]]&&ffP()[lp[2]].st==='verificar','erro 5xx = "verificar" (não reenvia sozinho)');
   G.uaz.resp={erro:'timeout'}; run(); ok(ffP()[lp[3]]&&ffP()[lp[3]].st==='verificar'&&/pode ter saído/.test(ffP()[lp[3]].info),'Uazapi não respondeu depois da trava: "verificar" (nunca reenvia sozinho)');
+  { const v3=ffP()[lp[3]], ch=(copia(T(F.db).fila.CORONEL[lp[3]]||{}).srv)||{}, cu=P(F.db).contatos_ult||{}, k0=(ch.ch||[])[0]; ok(ch.trava&&k0&&cu[k0]&&cu[k0].canal==='verificar'&&cu[k0].em===v3.envio.em,'v5.26.5: "verificar" da nuvem carimba contatos_ult com o horário do envio ('+k0+')'); }
   // banco fora do ar depois do envio: guarda e grava no próximo minuto, sem reenviar
   const lp4=rest().filter(k=>T(F.db).fila.CORONEL[k]&&T(F.db).fila.CORONEL[k].st==='aguardando'&&!lp.includes(k))[0]; P(F.db).fila.CORONEL[lp4]=copia(T(F.db).fila.CORONEL[lp4]); P(F.db).fila_srv.CORONEL[lp4]=copia(T(F.db).fila_srv.CORONEL[lp4]); lp[3]=lp4;
   F.st.falharPatchRaiz=2; const e0=G.uaz.envios.length; run(); const pk=()=>Object.keys(G.props).filter(k=>/^NVE_PEND_P_/.test(k)); ok(G.uaz.envios.length===e0+1&&pk().length===1&&P(F.db).fila.CORONEL[lp[3]].st==='enviando','banco falhou depois do envio: guardado para gravar depois');
@@ -94,6 +95,16 @@ const UAZ='https://uaz.teste.local';
   ok(!ffP()[lv[2]]&&!P(F.db).fila_srv.CORONEL[lv[2]]&&G.uaz.envios.every(x=>x.b.number!=='5524999999999'),'número trocado depois da conferência: o Google não manda (o computador confere de novo)');
   const fe=copia(ffP()[lp[0]]); fe.st='aguardando'; fe.fim=null; P(F.db).fila.CORONEL['R1']=fe; P(F.db).fila_srv.CORONEL['R1']={q:0,d:hojeD,t:1}; const eR=G.uaz.envios.length; run(); run();
   ok(!ffP()['R1']&&!P(F.db).fila_srv.CORONEL['R1']&&!G.uaz.envios.slice(eR).some(x=>x.b.number===fe.numero),'item que voltou pelo "Reenviar" com aprovação resumida: o Google não manda sem conferir');
+  // v5.26.5 (29/12, Ana Paula da Bingen): carimbo da chave de nome (N_) de OUTRA cliente com o mesmo nome não barra; carimbo sem dono continua barrando
+  { const salvo={fila:copia(P(F.db).fila),fila_srv:copia(P(F.db).fila_srv),contatos_ult:copia(P(F.db).contatos_ult||{})}, nEnv=G.uaz.envios.length; const fonte=[lv[2],lv[3]], lh=['H1','H2'];
+    P(F.db).fila={CORONEL:{}}; P(F.db).fila_srv={CORONEL:{}}; lh.forEach((k,i)=>{ P(F.db).fila.CORONEL[k]=copia(T(F.db).fila.CORONEL[fonte[i]]); P(F.db).fila_srv.CORONEL[k]=copia(T(F.db).fila_srv.CORONEL[fonte[i]]); P(F.db).fila_srv.CORONEL[k].q=0; });
+    const nkD=k=>P(F.db).fila.CORONEL[k].srv.ch.slice(0,4).find(x=>/^N_/.test(x)), agI=new Date(G.agora()-60e3).toISOString();
+    ok(lh.every(k=>nkD(k)),'dois itens com chave de nome para a prova');
+    if(lh.length===2){ P(F.db).contatos_ult[nkD(lh[0])]={em:agI,por:'',canal:'cesta',o:'000000999'}; P(F.db).contatos_ult[nkD(lh[1])]={em:agI,por:'',canal:'cesta'}; const eH=G.uaz.envios.length; run(); run(); run();
+      ok(ffP()[lh[0]]&&ffP()[lh[0]].st==='enviado','homônima: carimbo de nome de outro código não barra (enviado)');
+      ok(ffP()[lh[1]]&&/outro computador/.test(ffP()[lh[1]].info),'carimbo de nome sem dono (antigo) continua barrando');
+      ok(P(F.db).contatos_ult[P(F.db).fila_feita.CORONEL[hojeD][lh[0]].chave.replace(/^COD:/,'C_')]?.o===String(P(F.db).fila_feita.CORONEL[hojeD][lh[0]].chave).replace(/^COD:/,''),'envio da nuvem grava o dono (o) no carimbo'); }
+    Object.assign(P(F.db),salvo); lh.forEach(k=>{ delete P(F.db).fila_feita.CORONEL[hojeD][k]; }); G.uaz.envios.length=nEnv; }
   const vs=await pg.evaluate(async()=>{ const N=window.__nve; return N.nveSrvOk?1:0; });
   G.props.UAZ_T_CORONEL=tSalvo; delete G.props.UAZ_P_CORONEL;
   // computador da loja: com o Google vivo não manda as aprovadas; sem sinal do Google, manda ele mesmo

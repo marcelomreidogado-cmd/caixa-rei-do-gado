@@ -879,7 +879,9 @@ function nveUmItem_(r, l, id, a, cfg, b, usados) {
   var nN = nks.length, nR = rk.length, motivo = '';
   cr.slice(0, nN).forEach(function (x) { var vi = x.j; if (!vi || motivo) return; if (vi.optout) motivo = 'cliente pediu SAIR'; else if (vi.pausa && vi.pausa.ate && vi.pausa.ate >= a.dia && !s.pz) motivo = 'cliente em pausa (decisão da loja)'; else if (vi.promo && !s.sp) motivo = 'cliente pediu para receber só promoções'; });
   if (!motivo) cr.slice(nN, nN + nR).forEach(function (x) { var cs = x.j; if (!cs || typeof cs !== 'object' || motivo) return; Object.keys(cs).forEach(function (k) { if (cs[k] && cs[k].st === 'aberto') motivo = 'cliente com reclamação aberta (só volta quando a loja marcar resolvida)'; }); });
-  if (!motivo && s.trava) cr.slice(nN + nR).forEach(function (x) { var u = x.j; if (!u || !u.em || motivo) return; var du = nveDiaDe_(u.em); if (u.em > s.em || (du && nveDias_(du, a.dia) < (+s.dc || 7))) motivo = 'outro computador acabou de enviar'; }); // revisão I5: como o checarRemoto do computador
+  // v5.26.5 (29/12): carimbo da chave de nome (N_) de outra cliente com o mesmo nome (o = código dela) não barra; carimbo antigo sem dono continua barrando
+  var codsS = chs.filter(function (k) { return /^C_/.test(k); }).map(function (k) { return k.slice(2); });
+  if (!motivo && s.trava) cr.slice(nN + nR).forEach(function (x, ix) { var u = x.j; if (!u || !u.em || motivo) return; if (/^N_/.test(chs[ix] || '') && u.o && codsS.length && codsS.indexOf(String(u.o)) < 0) return; var du = nveDiaDe_(u.em); if (u.em > s.em || (du && nveDias_(du, a.dia) < (+s.dc || 7))) motivo = 'outro computador acabou de enviar'; }); // revisão I5: como o checarRemoto do computador
   var trava = nveUm_('put', cam, Object.assign({}, v, { st: 'enviando', envio: { pc: 'nuvem', em: new Date().toISOString() } }), { 'if-match': g.et || 'x' });
   if (trava.cod !== 200) return 'outro'; // outro computador pegou antes
   if (motivo) { nveConcluir_(r, l, id, v, 'pulado', motivo, null, a); return 'pulado'; }
@@ -898,8 +900,11 @@ function nveUmItem_(r, l, id, a, cfg, b, usados) {
 
 function nveFim_(v, st, info, res) { var fim = JSON.parse(JSON.stringify(v)); delete fim.sg; delete fim.canc; fim.st = st; fim.fim = new Date().toISOString(); fim.info = info || ''; fim.res = res || null;
   fim.srv = { dia: v.srv.dia || '', por: v.srv.por || '', q: v.srv.q || 0, nuvem: 1 }; fim.envio = { pc: 'nuvem', em: fim.fim }; return fim; }
-function nveConcluir_(r, l, id, v, st, info, res, a, semZap) { var up = {}, ag = new Date().toISOString();
-  up['fila_feita/' + l + '/' + a.dia + '/' + id] = nveFim_(v, st, info, res); up['fila/' + l + '/' + id] = null; up['fila_srv/' + l + '/' + id] = null;
+function nveConcluir_(r, l, id, v, st, info, res, a, semZap) { var up = {}, ag = new Date().toISOString(), fim = nveFim_(v, st, info, res);
+  up['fila_feita/' + l + '/' + a.dia + '/' + id] = fim; up['fila/' + l + '/' + id] = null; up['fila_srv/' + l + '/' + id] = null;
+  // v5.26.5 (29/12, Glaucia da Bingen recebeu 2×): "verificar" quase sempre saiu. Carimba contatos_ult (só o horário, sem registro em contatos),
+  // como a Cesta faz (filaVerifMarcar), para a saída da fila e a nuvem barrarem um 2º envio comum. Promoção (sem trava) não carimba. Reenviar tira o carimbo.
+  if (st === 'verificar' && v.srv && v.srv.trava) (v.srv.ch || []).slice(0, 10).forEach(function (k) { if (/^[^.#$\[\]\/]+$/.test(String(k))) up['contatos_ult/' + k] = { em: fim.envio.em, por: 'envio interrompido', canal: 'verificar', o: (v.srv.reg || {}).cod || '' }; });
   up['eventos/' + chaveTempo_()] = { t: 'fila', loja: l, pc: 'nuvem', em: ag };
   if (semZap) { (v.srv.nks || []).forEach(function (nk) { up['vinculos/' + nk + '/pausa'] = { ate: '9999-12-31', por: 'nuvem', em: ag, motivo: 'número sem WhatsApp (confira o celular no cadastro)' }; up['vinculos/' + nk + '/atualizadoEm'] = ag; }); up['rev_p/vin/nuvem'] = nveRev_(); up['eventos/' + chaveTempo_() + 'v'] = { t: 'vinc', pc: 'nuvem', em: ag }; }
   nveSalvar_(r, up); }
@@ -907,7 +912,7 @@ function nveGravarEnvio_(r, l, id, v, msg, mid, cid, a) { var s = v.srv, ag = ne
   var reg = JSON.parse(JSON.stringify(s.reg || {})); reg.id = rid; reg.em = ag; reg.dia = a.dia; reg.atu = ag; reg.msg = String(msg).slice(0, 600); reg.envioLoja = reg.envioLoja || l; if (cid) reg.chatid = cid; if (mid) reg.msgid = mid; reg.fila = id; reg.nuvem = 1;
   var hid = nveHistId_(mid || rid), h = { em: ag, de: 'l', txt: String(msg).slice(0, 1000) }; if (s.hl) h.loja = String(s.hl).slice(0, 120); if (s.hp) h.por = String(s.hp).slice(0, 120); if (s.ht) h.tags = String(s.ht).slice(0, 120); if (mid) h.mid = String(mid).slice(0, 120);
   var fimE = nveFim_(v, 'enviado', '', { msgid: mid, chatid: cid }); fimE.msg = String(msg); up['fila_feita/' + l + '/' + a.dia + '/' + id] = fimE; up['fila/' + l + '/' + id] = null; up['fila_srv/' + l + '/' + id] = null;
-  up['contatos/' + rid] = reg; (s.ch || []).forEach(function (k) { up['contatos_ult/' + k] = { em: ag, por: reg.por || '', canal: 'cesta' }; });
+  up['contatos/' + rid] = reg; (s.ch || []).forEach(function (k) { up['contatos_ult/' + k] = { em: ag, por: reg.por || '', canal: 'cesta', o: reg.cod || '' }; });
   if (s.K) up['hist/' + s.K + '/' + hid] = h;
   if (s.teto) up['fila_cont/' + l + '/' + a.dia] = { '.sv': { increment: 1 } };
   var k0 = chaveTempo_(); up['eventos/' + k0 + 'a'] = { t: 'contatos', ids: [rid], pc: 'nuvem', em: ag }; if (s.K) up['eventos/' + k0 + 'b'] = { t: 'hist', K: s.K, ids: [hid], pc: 'nuvem', em: ag }; up['eventos/' + k0 + 'c'] = { t: 'fila', loja: l, pc: 'nuvem', em: ag };
